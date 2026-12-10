@@ -30,6 +30,7 @@
         session.messageTimer = 2.6;
       }
     }
+    Game.buildEnemyGrid();
     Game.updateAim(dt);
     Game.updateSkills(dt);
     if (p.reloadTimer > 0) {
@@ -44,20 +45,21 @@
       var bullet = S.bullets[i];
       bullet.x += bullet.vx * dt; bullet.y += bullet.vy * dt;
       var removed = bullet.y < -20 || bullet.x < -20 || bullet.x > C.width + 20;
-      for (var j = S.enemies.length - 1; j >= 0 && !removed; j--) {
-        var enemy = S.enemies[j], radius = C.enemies[enemy.type].radius + bullet.radius;
+      if (!removed) Game.forEnemiesNear(bullet.x, bullet.y, bullet.radius + 80, function (enemy) {
+        if (removed || enemy.hp <= 0) return;
+        var radius = C.enemies[enemy.type].radius + bullet.radius;
         var bulletDx = bullet.x - enemy.x, bulletDy = bullet.y - enemy.y;
-        if (bullet.hitEnemies.indexOf(enemy) >= 0 || bulletDx * bulletDx + bulletDy * bulletDy >= radius * radius) continue;
-        bullet.hitEnemies.push(enemy);
+        if (Game.hasHitEnemy(bullet.hitEnemies, enemy) || bulletDx * bulletDx + bulletDy * bulletDy >= radius * radius) return;
+        Game.markHitEnemy(bullet.hitEnemies, enemy);
         Game.damageEnemy(enemy, bullet.damage, bullet);
         Game.spawnRifleSubBullets(bullet);
-        if (enemy.hp <= 0) Game.killEnemy(j);
+        if (enemy.hp <= 0) Game.killEnemyRef(enemy);
         if (Game.blocksProjectile(enemy)) removed = true;
         else {
           bullet.pierce--;
           if (bullet.pierce < 0) removed = true;
         }
-      }
+      });
       if (bullet.bounce && !bullet.bounced && Math.abs(bullet.vx) > 1 && (bullet.x <= 4 || bullet.x >= C.width - 4)) {
         bullet.vx = -bullet.vx;
         bullet.bounced = true;
@@ -222,8 +224,9 @@
     }
   };
   Game.burst = function (x, y, count, color) {
-    var cap = (C.performance && C.performance.maxParticles) || 240, room = cap - S.particles.length;
+    var cap = (C.performance && C.performance.maxParticles) || 140, room = cap - S.particles.length;
     if (room <= 0) return;
+    if (S.enemies.length >= ((C.performance && C.performance.crowdCount) || 24)) count = Math.max(1, Math.ceil(count * ((C.performance && C.performance.burstCrowdScale) || .28)));
     count = Math.min(count, room);
     for (var i = 0; i < count; i++) { var angle = U.rand(0, Math.PI * 2), speed = U.rand(25, 105); S.particles.push({ x: x, y: y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: U.rand(.25, .65), maxLife: .65, color: color, size: U.rand(1.5, 4) }); }
   };
