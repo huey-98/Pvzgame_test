@@ -164,8 +164,17 @@
     Game.updateFuelBombs(dt);
     Game.flushPendingSpawns();
     Game.updateEffects(dt);
+    if (S.screen !== "playing") return;
+    if (session.winMode === "survive" && session.holdDuration > 0 && session.elapsed >= session.holdDuration) {
+      Game.completeDungeonWin();
+      return;
+    }
+    if (session.winMode === "quota" && session.killTarget > 0 && session.kills >= session.killTarget) {
+      Game.completeDungeonWin();
+      return;
+    }
     var waveSpawned = !!plan && session.spawnCount >= plan.total && (!plan.boss || session.bossSpawned);
-    if (S.screen !== "playing" || !waveSpawned) return;
+    if (!waveSpawned) return;
     if (session.wave < session.waves.length) {
       session.wave++;
       session.spawnCount = 0;
@@ -176,7 +185,23 @@
       session.messageTimer = 1.8;
       return;
     }
+    if (session.winMode === "survive" || session.winMode === "quota") {
+      session.spawnCount = 0;
+      session.spawnTimer = .8;
+      session.eliteSpawned = false;
+      session.bossSpawned = false;
+      session.loop = (session.loop || 0) + 1;
+      session.hpScale = (session.hpScale || 1) * 1.08;
+      session.wave = 1;
+      session.message = "尸潮加压 · 第 " + (session.loop + 1) + " 圈";
+      session.messageTimer = 1.6;
+      return;
+    }
     if (S.enemies.length > 0 || S.pendingSpawns.length > 0) return;
+    if (session.dungeon) {
+      Game.completeDungeonWin();
+      return;
+    }
     if (p.level < C.maxLevel) {
       session.pendingWin = true;
       p.xp = p.nextXp;

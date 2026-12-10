@@ -618,7 +618,9 @@
     return map;
   }
 
-  function completedCount() { return Object.keys(completedMap()).length; }
+  function completedCount() {
+    return (C.levels || []).filter(function (level) { return !!completedMap()[level.id]; }).length;
+  }
 
   function resourceList() {
     var list = [];

@@ -79,6 +79,10 @@ function captureHud(Game) {
     wave: session.wave,
     waves: session.waves ? session.waves.length : 0,
     remaining: Game.getRemainingEnemyCount ? Game.getRemainingEnemyCount() : 0,
+    holdRemain: session.winMode === "survive" ? Math.max(0, (session.holdDuration || 0) - (session.elapsed || 0)) : 0,
+    killTarget: session.killTarget || 0,
+    dungeon: !!session.dungeon,
+    winMode: session.winMode || "campaign",
     message: session.message || "",
     messageTimer: session.messageTimer || 0,
     skills: skills,
@@ -107,7 +111,7 @@ function capture() {
   const state = Game.state;
   const accountState = Game.accounts.state || {};
   const testArena = state.testArena;
-  const selectedLevel = Game.config.levels.find(function (level) { return level.id === state.selectedLevel; });
+  const selectedLevel = Game.getMission ? Game.getMission(state.selectedLevel) : Game.config.levels.find(function (level) { return level.id === state.selectedLevel; });
   return {
     screen: state.screen,
     selectedLevel: state.selectedLevel,
