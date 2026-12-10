@@ -93,6 +93,7 @@ npm --prefix frontend run build
 node tmp\check-react-ssr.mjs
 Get-ChildItem src -Filter *.js | ForEach-Object { node --check $_.FullName }
 node tmp\check-docs.js
+node tmp\check-dungeons.js
 git diff --check
 ```
 
