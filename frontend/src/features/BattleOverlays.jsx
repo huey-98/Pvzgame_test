@@ -32,7 +32,7 @@ export function BattleHud({ snapshot }) {
   const hud = snapshot.hud;
   if (!hud || (snapshot.screen !== "playing" && snapshot.screen !== "testArena")) return null;
   const title = snapshot.screen === "testArena" ? "测试场" : hud.dungeon ? snapshot.selectedLevelName : "第 " + snapshot.selectedLevel + " 关 · " + snapshot.selectedLevelName;
-  const status = snapshot.screen === "testArena" ? "自由验证构筑" : hud.winMode === "survive" ? "剩余 " + Math.ceil(hud.holdRemain) + " 秒" : hud.winMode === "quota" ? "击杀 " + hud.kills + " / " + hud.killTarget : "第 " + hud.wave + " / " + hud.waves + " 波 · 剩余 " + hud.remaining;
+  const status = snapshot.screen === "testArena" ? "自由验证构筑" : hud.winMode === "survive" ? "剩余 " + Math.ceil(hud.holdRemain) + " 秒" : hud.winMode === "crisis" ? (hud.combatStarted ? "积分 " + hud.score + " · " + Math.ceil(hud.holdRemain) + " 秒" : "开局构筑 " + hud.prepPicks) : hud.winMode === "quota" ? "击杀 " + hud.kills + " / " + hud.killTarget : "第 " + hud.wave + " / " + hud.waves + " 波 · 剩余 " + hud.remaining;
   return (
     <div className="battle-hud">
       <button className="hud-pause" onClick={actions.pause}>Ⅱ</button>
@@ -136,7 +136,7 @@ export function ResultOverlay({ snapshot }) {
         <h2>{win ? "关卡通关" : retreat ? "已撤离" : "城墙失守"}</h2>
         <div className="result-stats">
           <span><b>{formatTime(hud ? hud.elapsed : 0)}</b>用时</span>
-          <span><b>{hud ? hud.kills : 0}</b>击杀</span>
+          <span><b>{hud && hud.winMode === "crisis" ? hud.score : (hud ? hud.kills : 0)}</b>{hud && hud.winMode === "crisis" ? "积分" : "击杀"}</span>
           <span><b>Lv.{hud ? hud.level : 1}</b>等级</span>
         </div>
         <div className="reward-box">

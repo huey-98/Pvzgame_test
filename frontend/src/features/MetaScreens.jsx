@@ -232,7 +232,7 @@ function LevelSelectScreen(props) {
       <Panel rect={{ x: ui.panelX, y: ui.panelY, w: ui.panelWidth, h: ui.panelHeight }} radius={20} fill="rgba(10, 35, 49, .94)" stroke="rgba(153, 205, 218, .18)" />
       <Badge x={105} y={68} w={150} label={dungeon ? "TRIAL HALL" : "MISSION SELECT"} color={c.cyan} />
       <Text x={W / 2} y={112} size={25} bold align="center" color={c.yellow}>{dungeon ? "试炼大厅" : "选择关卡"}</Text>
-      <Text x={W / 2} y={135} size={12} align="center" color={c.muted}>{dungeon ? "三份试炼 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情"}</Text>
+      <Text x={W / 2} y={135} size={12} align="center" color={c.muted}>{dungeon ? "四份试炼 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情"}</Text>
       <Rect rect={viewport} radius={14} fill="rgba(13, 34, 46, .92)" stroke="rgba(153, 205, 218, .16)" />
       <div className="meta-clip" ref={listRef} style={{ left: viewport.x, top: viewport.y, width: viewport.w, height: viewport.h }} onPointerDown={function (event) {
         if (game().state.levelPreview) return;

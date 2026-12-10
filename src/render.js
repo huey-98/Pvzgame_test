@@ -3131,8 +3131,8 @@
     var p = S.player, session = S.session;
     if (!p || S.screen === "menu" || S.screen === "zombieCodex" || S.screen === "skillCodex" || S.screen === "attributes" || S.screen === "equipment" || S.screen === "wall" || S.screen === "character" || S.screen === "skillProgress") return;
     var level = Game.getMission ? Game.getMission(session.level) : C.levels.find(function (item) { return item.id === session.level; });
-    var remain = session.winMode === "survive" ? Math.max(0, (session.holdDuration || 0) - (session.elapsed || 0)) : 0;
-    var hudRight = session.testArena ? "自由战斗" : session.winMode === "survive" ? "剩余 " + Math.ceil(remain) + " 秒" : session.winMode === "quota" ? "击杀 " + session.kills + " / " + (session.killTarget || 0) : "第 " + session.wave + " / " + session.waves.length + " 波";
+    var remain = (session.winMode === "survive" || session.winMode === "crisis") ? Math.max(0, (session.holdDuration || 0) - (session.elapsed || 0)) : 0;
+    var hudRight = session.testArena ? "自由战斗" : session.winMode === "survive" ? "剩余 " + Math.ceil(remain) + " 秒" : session.winMode === "crisis" ? (session.combatStarted ? "积分 " + Math.floor(session.score || 0) + " · " + Math.ceil(remain) + " 秒" : "开局构筑 " + (session.prepPicks || 0)) : session.winMode === "quota" ? "击杀 " + session.kills + " / " + (session.killTarget || 0) : "第 " + session.wave + " / " + session.waves.length + " 波";
     Game.drawPauseButton(14, 15, 28, 28);
     ctx.save();
     ctx.shadowColor = "rgba(0, 0, 0, .72)"; ctx.shadowBlur = 6;
@@ -4184,7 +4184,7 @@
     panel(geo.panelX, geo.panelY, geo.panelWidth, geo.panelHeight, "rgba(10, 35, 49, .94)", "rgba(153, 205, 218, .18)", 20);
     badge(dungeon ? "TRIAL HALL" : "MISSION SELECT", 105, 68, 150, C.colors.cyan);
     text(dungeon ? "试炼大厅" : "选择关卡", C.width / 2, 112, "bold 25px Segoe UI, Microsoft YaHei", C.colors.yellow, "center");
-    text(dungeon ? "三份试炼 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情", C.width / 2, 135, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
+    text(dungeon ? "四份试炼 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情", C.width / 2, 135, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
     U.roundedRect(ctx, viewport.x, viewport.y, viewport.w, viewport.h, 14, "rgba(13, 34, 46, .92)", "rgba(153, 205, 218, .16)");
     ctx.save();
     ctx.beginPath();
@@ -4646,7 +4646,7 @@
     panel(ui.panelX, ui.panelY, ui.panelWidth, ui.panelHeight, "rgba(10, 35, 49, .94)", "rgba(153, 205, 218, .18)", 20);
     text(win ? "关卡胜利" : (retreat ? "撤离战场" : "战斗失败"), C.width / 2, ui.titleY, "bold 30px Segoe UI, Microsoft YaHei", win ? C.colors.green : (retreat ? C.colors.cyan : C.colors.red), "center");
     text(win ? "尸潮已被肃清" : (retreat ? "已带着战利品撤离" : "尸潮突破了防线"), C.width / 2, ui.subtitleY, "14px Segoe UI, Microsoft YaHei", C.colors.text, "center");
-    text("用时 " + U.formatTime(session.elapsed) + "  ·  击杀 " + session.kills + "  ·  等级 " + S.player.level, C.width / 2, ui.statsY, "13px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
+    text("用时 " + U.formatTime(session.elapsed) + (session.winMode === "crisis" ? "  ·  积分 " + Math.floor(session.score || 0) : "  ·  击杀 " + session.kills) + "  ·  等级 " + S.player.level, C.width / 2, ui.statsY, "13px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
     var reward = session.reward, rows = reward ? rewardRows(reward) : [], tier = reward ? C.rewardTiers[reward.tier] : null;
     text("本局奖励", ui.panelX + 18, ui.rewardTitleY, "bold 12px Segoe UI, Microsoft YaHei", C.colors.cyan);
     if (tier) text(tier.name, ui.panelX + ui.panelWidth - 18, ui.rewardTitleY, "bold 11px Segoe UI, Microsoft YaHei", C.colors.yellow, "right");

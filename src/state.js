@@ -47,7 +47,7 @@
     s.gemSynthesisOpen = false; s.gemSynthesisPage = 0; s.gemSynthesisFocus = 0; s.equipmentBagPart = "arm";
     s.wall = { x: C.width / 2, y: C.height - 125, width: C.width - 30, height: 30, maxHp: C.wallMaxHp, hp: C.wallMaxHp, blockMax: 0, blockCharges: 0 };
     if (Game.attributes) { Game.attributes.applyPlayer(s.player); Game.attributes.applyWall(s.wall); }
-    s.session = { level: s.selectedLevel, waves: waves, xpScale: (level && level.xpScale) || 1, hpScale: (level && level.hpScale) || 1, elapsed: 0, wave: 1, spawnCount: 0, spawnTimer: .25, eliteSpawned: false, bossSpawned: false, pendingWin: false, kills: 0, message: "", messageTimer: 0, reward: null, dungeon: !!(level && level.winMode), winMode: (level && level.winMode) || "campaign", holdDuration: (level && level.holdDuration) || 0, killTarget: (level && level.killTarget) || 0, loop: 0 };
+    s.session = { level: s.selectedLevel, waves: waves, xpScale: (level && level.xpScale) || 1, hpScale: (level && level.hpScale) || 1, elapsed: 0, wave: 1, spawnCount: 0, spawnTimer: .25, eliteSpawned: false, bossSpawned: false, pendingWin: false, kills: 0, score: 0, message: "", messageTimer: 0, reward: null, dungeon: !!(level && level.winMode), winMode: (level && level.winMode) || "campaign", holdDuration: (level && level.holdDuration) || 0, killTarget: (level && level.killTarget) || 0, prepPicks: (level && level.prepPicks) || 0, combatStarted: !level || level.winMode !== "crisis", loop: 0 };
   };
   Game.layoutWorld = function () {
     var s = Game.state;
@@ -308,8 +308,48 @@
     if (!level || !Game.isLevelUnlocked(level.id)) return;
     Game.state.selectedLevel = level.id;
     Game.reset();
-    Game.state.screen = "playing";
+    if (Game.state.session && Game.state.session.winMode === "crisis") Game.beginCrisisPrep();
+    else Game.state.screen = "playing";
     setStartHint("none");
+  };
+  Game.getCrisisBossTypes = function () {
+    return Object.keys(C.enemies).filter(function (id) {
+      return C.enemies[id].codexCategory === "boss";
+    });
+  };
+  Game.beginCrisisPrep = function () {
+    var session = Game.state.session, cards;
+    if (!session || session.winMode !== "crisis" || session.combatStarted) return false;
+    cards = Game.rollTraits();
+    if (!cards.length) {
+      session.prepPicks = 0;
+      Game.startCrisisCombat();
+      return true;
+    }
+    Game.state.screen = "upgrade";
+    Game.state.upgradeCards = cards;
+    session.message = "开局构筑 · 剩余 " + session.prepPicks + " 次";
+    session.messageTimer = 2.4;
+    return true;
+  };
+  Game.startCrisisCombat = function () {
+    var s = Game.state, session = s.session, ids, type, enemy;
+    if (!session || session.winMode !== "crisis") return false;
+    session.prepPicks = 0;
+    session.combatStarted = true;
+    session.elapsed = 0;
+    session.score = session.score || 0;
+    s.upgradeCards = [];
+    s.screen = "playing";
+    ids = Game.getCrisisBossTypes();
+    type = ids.length ? ids[Math.floor(Math.random() * ids.length)] : "boss";
+    Game.spawnEnemy(type);
+    enemy = s.enemies[s.enemies.length - 1];
+    if (enemy) enemy.immortal = true;
+    session.bossSpawned = true;
+    session.message = (C.enemies[type] ? C.enemies[type].name : "首领") + "降临 · 积分按伤害累计";
+    session.messageTimer = 2.8;
+    return true;
   };
   Game.startDungeon = function (id) { Game.start(id); };
   Game.exitToMenu = function () { Game.reset(); Game.state.testArena = null; Game.state.screen = "menu"; setStartHint("block"); };
@@ -321,7 +361,7 @@
   Game.reportRun = function (win) {
     var session = Game.state.session;
     if (!session || session.testArena || !session.level) return null;
-    return Game.accounts.reportRun(session.level, { time: session.elapsed, kills: session.kills, win: !!win });
+    return Game.accounts.reportRun(session.level, { time: session.elapsed, kills: session.winMode === "crisis" ? Math.floor(session.score || 0) : session.kills, win: !!win });
   };
   Game.settleRewards = function (win) {
     var s = Game.state, session = s.session;

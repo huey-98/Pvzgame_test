@@ -17,7 +17,9 @@
   };
   Game.update = function (dt) {
     if (S.screen !== "playing" && S.screen !== "testArena") return;
-    var session = S.session, p = S.player, wall = S.wall; session.elapsed += dt; if (session.messageTimer > 0) session.messageTimer -= dt;
+    var session = S.session, p = S.player, wall = S.wall;
+    if (session.winMode === "crisis" && !session.combatStarted) return;
+    session.elapsed += dt; if (session.messageTimer > 0) session.messageTimer -= dt;
     var plan = session.testArena ? null : session.waves[session.wave - 1];
     if (plan) {
       session.spawnTimer -= dt;
@@ -86,14 +88,12 @@
       }
       if (!Game.isRaging(current) && current.burn > 0) {
         current.burn = Math.max(0, current.burn - dt);
-        current.hp -= (current.burnDps || 10 + p.burn * 3) * dt * (current.damageTakenTimer > 0 ? current.damageTakenMultiplier || 1 : 1);
-        if (current.hp <= 0) { Game.killEnemy(k); continue; }
+        if (Game.hurtEnemy(current, (current.burnDps || 10 + p.burn * 3) * dt * (current.damageTakenTimer > 0 ? current.damageTakenMultiplier || 1 : 1))) { Game.killEnemy(k); continue; }
         Game.tryStartRage(current);
       }
       var frostDps = Game.isRaging(current) ? 0 : Game.getFrostbiteDps(current);
       if (frostDps > 0) {
-        current.hp -= frostDps * dt * (current.damageTakenTimer > 0 ? current.damageTakenMultiplier || 1 : 1);
-        if (current.hp <= 0) { Game.killEnemy(k); continue; }
+        if (Game.hurtEnemy(current, frostDps * dt * (current.damageTakenTimer > 0 ? current.damageTakenMultiplier || 1 : 1))) { Game.killEnemy(k); continue; }
         Game.tryStartRage(current);
       }
       Game.tickFrostbite(current, dt);
@@ -169,6 +169,10 @@
       Game.completeDungeonWin();
       return;
     }
+    if (session.winMode === "crisis" && session.combatStarted && session.holdDuration > 0 && session.elapsed >= session.holdDuration) {
+      Game.completeDungeonWin();
+      return;
+    }
     if (session.winMode === "quota" && session.killTarget > 0 && session.kills >= session.killTarget) {
       Game.completeDungeonWin();
       return;
@@ -198,6 +202,7 @@
       return;
     }
     if (S.enemies.length > 0 || S.pendingSpawns.length > 0) return;
+    if (session.winMode === "crisis") return;
     if (session.dungeon) {
       Game.completeDungeonWin();
       return;
