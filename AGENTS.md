@@ -44,7 +44,7 @@
 
 20. SQLite 是账户、进度与资源数据的唯一来源；禁止用 `localStorage` 保存进度。
 21. 密码只存 PBKDF2-SHA256 哈希；会话 token 只存 SHA-256 摘要，使用 HttpOnly + SameSite=Strict Cookie。
-22. 服务只绑定 `127.0.0.1`；静态服务只暴露 `index.html`、`src/`、`styles/`、`assets/`、`pictures/`，绝不能暴露 `server/` 或 `data/`。
+22. 服务只绑定 `127.0.0.1`。有前端构建产物时挂 `/app-assets/`，不再挂 `src/` 与 `styles/`；无构建产物时回退根目录 `index.html` 并挂 `src/`、`styles/`、`assets/`、`pictures/`。绝不能暴露 `server/` 或 `data/`。
 23. 最终校验必须在服务端；前端只做即时提示。
 24. `/api/me/resources`、`/api/me/gems/grant`、`/api/me/rewards` 是调试接口，不可信。
 
