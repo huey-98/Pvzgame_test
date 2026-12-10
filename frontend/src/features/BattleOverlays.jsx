@@ -31,12 +31,14 @@ function SkillButton({ skill }) {
 export function BattleHud({ snapshot }) {
   const hud = snapshot.hud;
   if (!hud || (snapshot.screen !== "playing" && snapshot.screen !== "testArena")) return null;
+  const title = snapshot.screen === "testArena" ? "测试场" : hud.dungeon ? snapshot.selectedLevelName : "第 " + snapshot.selectedLevel + " 关 · " + snapshot.selectedLevelName;
+  const status = snapshot.screen === "testArena" ? "自由验证构筑" : hud.winMode === "survive" ? "剩余 " + Math.ceil(hud.holdRemain) + " 秒" : hud.winMode === "quota" ? "击杀 " + hud.kills + " / " + hud.killTarget : "第 " + hud.wave + " / " + hud.waves + " 波 · 剩余 " + hud.remaining;
   return (
     <div className="battle-hud">
       <button className="hud-pause" onClick={actions.pause}>Ⅱ</button>
       <div className="hud-center">
-        <strong>{snapshot.screen === "testArena" ? "测试场" : "第 " + snapshot.selectedLevel + " 关 · " + snapshot.selectedLevelName}</strong>
-        <span>{snapshot.screen === "testArena" ? "自由验证构筑" : "第 " + hud.wave + " / " + hud.waves + " 波 · 剩余 " + hud.remaining}</span>
+        <strong>{title}</strong>
+        <span>{status}</span>
       </div>
       <button className={"hud-rifle " + (hud.rifleEnabled ? "active" : "")} onClick={actions.toggleRifle}>{hud.rifleEnabled ? "步枪开" : "步枪关"}</button>
       <div className="hud-bars">

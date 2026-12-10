@@ -47,7 +47,7 @@
     s.gemSynthesisOpen = false; s.gemSynthesisPage = 0; s.gemSynthesisFocus = 0; s.equipmentBagPart = "arm";
     s.wall = { x: C.width / 2, y: C.height - 125, width: C.width - 30, height: 30, maxHp: C.wallMaxHp, hp: C.wallMaxHp, blockMax: 0, blockCharges: 0 };
     if (Game.attributes) { Game.attributes.applyPlayer(s.player); Game.attributes.applyWall(s.wall); }
-    s.session = { level: s.selectedLevel, waves: waves, xpScale: (level && level.xpScale) || 1, hpScale: (level && level.hpScale) || 1, elapsed: 0, wave: 1, spawnCount: 0, spawnTimer: .25, eliteSpawned: false, bossSpawned: false, pendingWin: false, kills: 0, message: "", messageTimer: 0, reward: null, dungeon: !!(level && level.winMode), winMode: (level && level.winMode) || "campaign", holdDuration: (level && level.holdDuration) || 0, loop: 0 };
+    s.session = { level: s.selectedLevel, waves: waves, xpScale: (level && level.xpScale) || 1, hpScale: (level && level.hpScale) || 1, elapsed: 0, wave: 1, spawnCount: 0, spawnTimer: .25, eliteSpawned: false, bossSpawned: false, pendingWin: false, kills: 0, message: "", messageTimer: 0, reward: null, dungeon: !!(level && level.winMode), winMode: (level && level.winMode) || "campaign", holdDuration: (level && level.holdDuration) || 0, killTarget: (level && level.killTarget) || 0, loop: 0 };
   };
   Game.layoutWorld = function () {
     var s = Game.state;

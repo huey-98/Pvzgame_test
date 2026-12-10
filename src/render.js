@@ -3132,11 +3132,12 @@
     if (!p || S.screen === "menu" || S.screen === "zombieCodex" || S.screen === "skillCodex" || S.screen === "attributes" || S.screen === "equipment" || S.screen === "wall" || S.screen === "character" || S.screen === "skillProgress") return;
     var level = Game.getMission ? Game.getMission(session.level) : C.levels.find(function (item) { return item.id === session.level; });
     var remain = session.winMode === "survive" ? Math.max(0, (session.holdDuration || 0) - (session.elapsed || 0)) : 0;
+    var hudRight = session.testArena ? "自由战斗" : session.winMode === "survive" ? "剩余 " + Math.ceil(remain) + " 秒" : session.winMode === "quota" ? "击杀 " + session.kills + " / " + (session.killTarget || 0) : "第 " + session.wave + " / " + session.waves.length + " 波";
     Game.drawPauseButton(14, 15, 28, 28);
     ctx.save();
     ctx.shadowColor = "rgba(0, 0, 0, .72)"; ctx.shadowBlur = 6;
     text(session.testArena ? "测试场" : level ? (session.dungeon ? level.name : level.id + " " + level.name) : "未知区域", C.width / 2, 27, "bold 15px Segoe UI, Microsoft YaHei", C.colors.text, "center");
-    text(session.testArena ? "自由战斗" : session.winMode === "survive" ? "剩余 " + Math.ceil(remain) + " 秒" : "第 " + session.wave + " / " + session.waves.length + " 波", C.width - 14, 25, "bold 9px Segoe UI, Microsoft YaHei", C.colors.muted, "right");
+    text(hudRight, C.width - 14, 25, "bold 9px Segoe UI, Microsoft YaHei", C.colors.muted, "right");
     ctx.restore();
     U.roundedRect(ctx, 54, 40, 148, 8, 4, "rgba(255,255,255,.12)");
     U.roundedRect(ctx, 54, 40, 148 * U.clamp(p.xp / p.nextXp, 0, 1), 8, 4, C.colors.cyan);
@@ -3277,7 +3278,7 @@
     text("步枪自动锁定目标 · 点击画面调整方向", C.width / 2, 226, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
     Game.button(buttons.start.x, buttons.start.y, buttons.start.w, buttons.start.h, "开始战斗", C.colors.green);
     Game.button(buttons.levelSelect.x, buttons.levelSelect.y, buttons.levelSelect.w, buttons.levelSelect.h, "选择关卡", C.colors.cyan);
-    Game.button(buttons.dungeonSelect.x, buttons.dungeonSelect.y, buttons.dungeonSelect.w, buttons.dungeonSelect.h, "选择副本", C.colors.purple);
+    Game.button(buttons.dungeonSelect.x, buttons.dungeonSelect.y, buttons.dungeonSelect.w, buttons.dungeonSelect.h, "试炼大厅", C.colors.purple);
     Game.button(buttons.testArena.x, buttons.testArena.y, buttons.testArena.w, buttons.testArena.h, "进入测试场", C.colors.yellow);
     Game.button(buttons.character.x, buttons.character.y, buttons.character.w, buttons.character.h, "角色", "#68d8ff");
     Game.button(buttons.skillCodex.x, buttons.skillCodex.y, buttons.skillCodex.w, buttons.skillCodex.h, "技能图鉴", C.colors.purple);
@@ -4181,9 +4182,9 @@
     var thumbY = scrollMax > 0 ? viewport.y + (Game.state.levelScroll || 0) / scrollMax * (viewport.h - thumbHeight) : viewport.y;
     Game.overlay();
     panel(geo.panelX, geo.panelY, geo.panelWidth, geo.panelHeight, "rgba(10, 35, 49, .94)", "rgba(153, 205, 218, .18)", 20);
-    badge(dungeon ? "DUNGEON SELECT" : "MISSION SELECT", 105, 68, 150, C.colors.cyan);
-    text(dungeon ? "选择副本" : "选择关卡", C.width / 2, 112, "bold 25px Segoe UI, Microsoft YaHei", C.colors.yellow, "center");
-    text(dungeon ? "复用防线与技能 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情", C.width / 2, 135, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
+    badge(dungeon ? "TRIAL HALL" : "MISSION SELECT", 105, 68, 150, C.colors.cyan);
+    text(dungeon ? "试炼大厅" : "选择关卡", C.width / 2, 112, "bold 25px Segoe UI, Microsoft YaHei", C.colors.yellow, "center");
+    text(dungeon ? "三份试炼 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情", C.width / 2, 135, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
     U.roundedRect(ctx, viewport.x, viewport.y, viewport.w, viewport.h, 14, "rgba(13, 34, 46, .92)", "rgba(153, 205, 218, .16)");
     ctx.save();
     ctx.beginPath();

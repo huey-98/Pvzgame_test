@@ -169,6 +169,10 @@
       Game.completeDungeonWin();
       return;
     }
+    if (session.winMode === "quota" && session.killTarget > 0 && session.kills >= session.killTarget) {
+      Game.completeDungeonWin();
+      return;
+    }
     var waveSpawned = !!plan && session.spawnCount >= plan.total && (!plan.boss || session.bossSpawned);
     if (!waveSpawned) return;
     if (session.wave < session.waves.length) {
@@ -181,7 +185,7 @@
       session.messageTimer = 1.8;
       return;
     }
-    if (session.winMode === "survive") {
+    if (session.winMode === "survive" || session.winMode === "quota") {
       session.spawnCount = 0;
       session.spawnTimer = .8;
       session.eliteSpawned = false;

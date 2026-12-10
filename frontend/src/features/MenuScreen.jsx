@@ -23,7 +23,7 @@ export function MenuScreen({ snapshot }) {
         <div className="menu-actions">
           <Button variant="success" onClick={actions.startContinue}>开始战斗</Button>
           <Button variant="cyan" onClick={actions.openLevelSelect}>选择关卡</Button>
-          <Button variant="violet" onClick={actions.openDungeonSelect}>选择副本</Button>
+          <Button variant="violet" onClick={actions.openDungeonSelect}>试炼大厅</Button>
           <Button variant="warning" onClick={actions.startTestArena}>进入测试场</Button>
         </div>
         <div className="menu-grid">

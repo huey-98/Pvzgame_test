@@ -80,6 +80,7 @@ function captureHud(Game) {
     waves: session.waves ? session.waves.length : 0,
     remaining: Game.getRemainingEnemyCount ? Game.getRemainingEnemyCount() : 0,
     holdRemain: session.winMode === "survive" ? Math.max(0, (session.holdDuration || 0) - (session.elapsed || 0)) : 0,
+    killTarget: session.killTarget || 0,
     dungeon: !!session.dungeon,
     winMode: session.winMode || "campaign",
     message: session.message || "",

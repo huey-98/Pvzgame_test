@@ -495,11 +495,11 @@ git diff --check
 
 ### 10.5 副本
 
-- 副本写在 `config.dungeons`，不要写入 `config.levels`。必填 `id`、`name`、`subtitle`、`brief`、`unlocked`、`hpScale`、`xpScale`、`waves`、`winMode`（`survive` / `clear`）；限时副本再写 `holdDuration`。
-- 当前两份：51 限时守夜（倒计时结束且城墙未破即胜，波次循环并略增 `session.hpScale`）、52 精英突围（清场即胜，`mix` 直接用精英）。
+- 副本写在 `config.dungeons`，不要写入 `config.levels`。必填 `id`、`name`、`subtitle`、`brief`、`unlocked`、`hpScale`、`xpScale`、`waves`、`winMode`（`survive` / `clear` / `quota`）；限时副本再写 `holdDuration`，配额副本再写 `killTarget`。
+- 当前三份，同一入口「试炼大厅」（`dungeonSelect`，首页按钮文案即此，不要再留「选择副本」）：51 限时守夜（倒计时结束且城墙未破即胜，波次循环并略增 `session.hpScale`）、52 精英突围（清场即胜，`mix` 直接用精英）、53 猎杀配额（`session.kills` 达到 `killTarget` 即胜，不必清场，波次同样循环加血）。
 - `Game.getMission(id)` 先查关卡再查副本；`Game.getSelectMissions()` 按 `levelSelect` / `dungeonSelect` 返回对应列表。首页「开始战斗」与通关计数只看 `config.levels`。
 - 副本胜利走 `Game.completeDungeonWin`：未满级则 `grantMaxLevel` 且不再弹剩余三选一，再 `winLevel`。奖励仍经 `settleRewards` / `POST /api/me/rewards`。进度用副本 id 上报，不标记主线关卡。
-- 列表几何复用 `config.levelSelect`；HUD 在 `survive` 时显示剩余秒数。
+- 列表几何复用 `config.levelSelect`；HUD 在 `survive` 时显示剩余秒数，在 `quota` 时显示击杀进度。
 
 ## 11. 渲染层
 
@@ -532,7 +532,7 @@ git diff --check
 
 - 战斗 HUD：关卡名、暂停、等级、经验条、波次、弹药与技能槽。
 - 暂停界面：继续战斗或退出；退出进入撤离结算。
-- 关卡选择：滚动列表 + `?` 简介面板；所有关卡开放。副本选择复用同一套列表几何，数据来自 `config.dungeons`。
+- 关卡选择：滚动列表 + `?` 简介面板；所有关卡开放。试炼大厅复用同一套列表几何，数据来自 `config.dungeons`，列出 51 / 52 / 53。
 - 僵尸图鉴：按小怪 / 精英 / 首领分类，详情页展示属性、背景与应对建议。
 - 技能图鉴：按技能分组，详情页展示说明、专属词条、账户等级与节点。
 - 角色界面：装备、城墙、技能强化入口与背包三页签（宝石 / 装备 / 资源）。
@@ -676,7 +676,7 @@ git diff --check
 
 - 可完整进入、游玩、胜利或失败并重开一局。
 - 升级时战斗严格暂停；LV.2～LV.20 每次升级都显示三张不重复词条。
-- 满级本身不结算；主线最后一波投放完成、首领（若有）与全部子体清空后才胜利。限时副本看倒计时，清场副本看场空，二者通关时静默补满级后领奖。
+- 满级本身不结算；主线最后一波投放完成、首领（若有）与全部子体清空后才胜利。限时副本看倒计时，清场副本看场空，配额副本看击杀数，通关时静默补满级后领奖。
 - 满级后城墙失守仍判失败。
 - 奖励只发最高档；未登录 / 离线 / 测试场不写库。
 - 新增核心技能不需要改写步枪与词条基础系统。
