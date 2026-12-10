@@ -4644,8 +4644,8 @@
     Game.overlay();
     var ui = C.resultUI, win = S.screen === "victory", retreat = S.screen === "retreat", session = S.session, accountState = Game.accounts.state;
     panel(ui.panelX, ui.panelY, ui.panelWidth, ui.panelHeight, "rgba(10, 35, 49, .94)", "rgba(153, 205, 218, .18)", 20);
-    text(win ? "关卡胜利" : (retreat ? "撤离战场" : "战斗失败"), C.width / 2, ui.titleY, "bold 30px Segoe UI, Microsoft YaHei", win ? C.colors.green : (retreat ? C.colors.cyan : C.colors.red), "center");
-    text(win ? "尸潮已被肃清" : (retreat ? "已带着战利品撤离" : "尸潮突破了防线"), C.width / 2, ui.subtitleY, "14px Segoe UI, Microsoft YaHei", C.colors.text, "center");
+    text(win ? (session.dungeon ? "试炼完成" : "关卡胜利") : (retreat ? "撤离战场" : "战斗失败"), C.width / 2, ui.titleY, "bold 30px Segoe UI, Microsoft YaHei", win ? C.colors.green : (retreat ? C.colors.cyan : C.colors.red), "center");
+    text(win ? (session.dungeon ? "本场试炼已经结束" : "尸潮已被肃清") : (retreat ? "已带着战利品撤离" : "尸潮突破了防线"), C.width / 2, ui.subtitleY, "14px Segoe UI, Microsoft YaHei", C.colors.text, "center");
     text("用时 " + U.formatTime(session.elapsed) + (session.winMode === "crisis" ? "  ·  积分 " + Math.floor(session.score || 0) : "  ·  击杀 " + session.kills) + "  ·  等级 " + S.player.level, C.width / 2, ui.statsY, "13px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
     var reward = session.reward, rows = reward ? rewardRows(reward) : [], tier = reward ? C.rewardTiers[reward.tier] : null;
     text("本局奖励", ui.panelX + 18, ui.rewardTitleY, "bold 12px Segoe UI, Microsoft YaHei", C.colors.cyan);
@@ -4662,8 +4662,8 @@
       });
     }
     if (win) {
-      var next = C.levels.find(function (item) { return item.id === session.level + 1; });
-      text(next ? "已解锁：" + next.name : "已通关全部开放关卡", C.width / 2, ui.nextLevelY, "12px Segoe UI, Microsoft YaHei", C.colors.green, "center");
+      var next = session.dungeon ? null : C.levels.find(function (item) { return item.id === session.level + 1; });
+      text(session.dungeon ? "试炼记录已更新" : (next ? "已解锁：" + next.name : "已通关全部开放关卡"), C.width / 2, ui.nextLevelY, "12px Segoe UI, Microsoft YaHei", C.colors.green, "center");
     }
     var hint = "成绩未保存", hintColor = C.colors.muted;
     if (retreat) hint = "中途撤离 · 本局不计入成绩";

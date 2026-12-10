@@ -27,6 +27,7 @@ __pycache__/
 temp/
 tmp/*
 !tmp/check-docs.js
+!tmp/check-dungeons.js
 
 # Operating-system files
 .DS_Store
