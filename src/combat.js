@@ -98,6 +98,59 @@
     if (!enemy || !info || !info.speedBoostBelowHpRatio || !info.speedBoostMultiplier) return 1;
     return enemy.hp < enemy.maxHp * info.speedBoostBelowHpRatio ? info.speedBoostMultiplier : 1;
   };
+  var enemyUid = 1;
+  Game.createHitList = function (first) {
+    var list = [];
+    list._set = {};
+    if (first) Game.markHitEnemy(list, first);
+    return list;
+  };
+  Game.hasHitEnemy = function (list, enemy) {
+    if (!list || !enemy) return false;
+    if (list._set && enemy.uid) return !!list._set[enemy.uid];
+    return list.indexOf(enemy) >= 0;
+  };
+  Game.markHitEnemy = function (list, enemy) {
+    if (!list || !enemy || Game.hasHitEnemy(list, enemy)) return;
+    list.push(enemy);
+    if (!list._set) list._set = {};
+    if (enemy.uid) list._set[enemy.uid] = 1;
+  };
+  Game.buildEnemyGrid = function () {
+    var cell = (C.performance && C.performance.cellSize) || 72, buckets = {}, list = S.enemies, i, enemy, key;
+    for (i = 0; i < list.length; i++) {
+      enemy = list[i];
+      key = ((enemy.x / cell) | 0) + ":" + ((enemy.y / cell) | 0);
+      if (!buckets[key]) buckets[key] = [];
+      buckets[key].push(enemy);
+    }
+    S.enemyGrid = { cell: cell, buckets: buckets };
+  };
+  Game.forEnemiesNear = function (x, y, radius, fn) {
+    var grid = S.enemyGrid, list, i, gx, gy, bucket, k, cell, minX, maxX, minY, maxY;
+    if (!grid) {
+      list = S.enemies;
+      for (i = 0; i < list.length; i++) fn(list[i]);
+      return;
+    }
+    cell = grid.cell;
+    minX = ((x - radius) / cell) | 0;
+    maxX = ((x + radius) / cell) | 0;
+    minY = ((y - radius) / cell) | 0;
+    maxY = ((y + radius) / cell) | 0;
+    for (gx = minX; gx <= maxX; gx++) {
+      for (gy = minY; gy <= maxY; gy++) {
+        bucket = grid.buckets[gx + ":" + gy];
+        if (!bucket) continue;
+        for (k = 0; k < bucket.length; k++) fn(bucket[k]);
+      }
+    }
+  };
+  Game.killEnemyRef = function (enemy) {
+    var list = S.enemies, i;
+    if (!enemy || enemy.hp > 0) return;
+    for (i = list.length - 1; i >= 0; i--) if (list[i] === enemy) { Game.killEnemy(i); return; }
+  };
   Game.spawnEnemy = function (type, options) {
     var info = C.enemies[type], opts = options || {}, radius = info.radius;
     var edge = Math.max(22, radius + 4);
@@ -105,7 +158,7 @@
     var y = opts.y === undefined ? -radius - 8 : U.clamp(opts.y, -radius, S.wall ? S.wall.y - S.wall.height / 2 - radius - 3 : C.height);
     var maxHp = Math.round(info.hp * ((S.session && S.session.hpScale) || 1) * Game.getWaveHpScale());
     if (Game.isBossEnemy({ type: type })) maxHp *= Game.getEnemyHealthBars({ type: type });
-    var enemy = { type: type, x: x, y: y, hp: maxHp, maxHp: maxHp, slow: 0, slowFactor: .58, damageTakenTimer: 0, damageTakenMultiplier: 1, burn: 0, burnDps: 0, frostbiteStacks: {}, frostbiteDps: {}, control: 0, controlType: "", wound: 0, woundFactor: 0, woundExtra: 0, woundExtraFactor: 0, hitFlash: 0, attackTimer: 0, summons: 0, regenPerSecond: info.regenPerSecond || 0, armorCharges: info.armorCharges || 0, armorStamp: -1e9, armorFlash: 0, wallExplosionTriggered: false, rageTriggered: false, rageTimer: 0, rageRecoveryTimer: 0, scorchStacks: 0, scorchTimer: 0, napalmMark: 0 };
+    var enemy = { uid: enemyUid++, type: type, x: x, y: y, hp: maxHp, maxHp: maxHp, slow: 0, slowFactor: .58, damageTakenTimer: 0, damageTakenMultiplier: 1, burn: 0, burnDps: 0, frostbiteStacks: {}, frostbiteDps: {}, control: 0, controlType: "", wound: 0, woundFactor: 0, woundExtra: 0, woundExtraFactor: 0, hitFlash: 0, attackTimer: 0, summons: 0, regenPerSecond: info.regenPerSecond || 0, armorCharges: info.armorCharges || 0, armorStamp: -1e9, armorFlash: 0, wallExplosionTriggered: false, rageTriggered: false, rageTimer: 0, rageRecoveryTimer: 0, scorchStacks: 0, scorchTimer: 0, napalmMark: 0 };
     if (Game.isBossEnemy({ type: type })) enemy.x = C.width / 2;
     S.enemies.push(enemy);
     if (info.codexCategory === "elite" && !opts.silent) {
@@ -277,29 +330,32 @@
 
     var mount = Game.getWeaponMount(p), target = null, targetX = 0, targetY = 0, bestTime = Infinity;
     var rifleLine = Game.getSkillRangeLine("rifle");
-    S.enemies.forEach(function (enemy) {
-      if (enemy.y < rifleLine) return;
-      var info = C.enemies[enemy.type];
-      var speed = Game.getEnemyMoveSpeed(enemy);
-      var attackY = Game.getEnemyHoldY(info);
-      var predictedX = enemy.x, predictedY = enemy.y, flightTime = 0;
-
-      // Re-estimate the intercept point so moving enemies, including those near either edge, stay on the firing line.
-      for (var i = 0; i < 3; i++) {
-        var dx = predictedX - mount.x, dy = predictedY - mount.y;
-        var distance = Math.sqrt(dx * dx + dy * dy);
+    var crowd = S.enemies.length >= ((C.performance && C.performance.crowdCount) || 24);
+    var aimPasses = crowd ? 1 : 3, ei, enemy, info, speed, attackY, predictedX, predictedY, flightTime, dx, dy, distance, pass;
+    for (ei = 0; ei < S.enemies.length; ei++) {
+      enemy = S.enemies[ei];
+      if (enemy.y < rifleLine) continue;
+      info = C.enemies[enemy.type];
+      speed = Game.getEnemyMoveSpeed(enemy);
+      attackY = Game.getEnemyHoldY(info);
+      predictedX = enemy.x;
+      predictedY = enemy.y;
+      flightTime = 0;
+      for (pass = 0; pass < aimPasses; pass++) {
+        dx = predictedX - mount.x;
+        dy = predictedY - mount.y;
+        distance = Math.sqrt(dx * dx + dy * dy);
         flightTime = Math.max(0, (distance - C.muzzleDistance) / 300);
         predictedX = enemy.x;
         predictedY = Math.min(attackY, enemy.y + speed * flightTime);
       }
-
       if (flightTime < bestTime) {
         bestTime = flightTime;
         target = enemy;
         targetX = predictedX;
         targetY = predictedY;
       }
-    });
+    }
 
     p.aimAngle = target ? Game.getAimAngleForShot(Math.atan2(targetY - mount.y, targetX - mount.x), p) : -Math.PI / 2;
   };
@@ -336,9 +392,10 @@
     for (var lane = 0; lane < lanes; lane++) {
       var spreadOffset = lane - (lanes - 1) / 2, bulletAngle = shotAngle + spreadOffset * C.spreadAngle;
       var laneMuzzle = Game.getWeaponMuzzle(p, C.muzzleDistance, bulletAngle), critical = Math.random() < U.clamp(p.crit || 0, 0, 1);
-      S.bullets.push({ x: laneMuzzle.x, y: laneMuzzle.y, vx: Math.cos(bulletAngle) * 300, vy: Math.sin(bulletAngle) * 300, damage: p.damage * (critical ? p.critDamage : 1), critical: critical, radius: p.bulletRadius, pierce: p.pierce, color: bulletColor, element: Game.getRifleElement(p), damageSource: "rifle", hitEnemies: [], splitCount: p.rifleSplit ? 2 : 0, lastSplit: false, bounce: !!p.rifleRicochet, bounced: false });
+      S.bullets.push({ x: laneMuzzle.x, y: laneMuzzle.y, vx: Math.cos(bulletAngle) * 300, vy: Math.sin(bulletAngle) * 300, damage: p.damage * (critical ? p.critDamage : 1), critical: critical, radius: p.bulletRadius, pierce: p.pierce, color: bulletColor, element: Game.getRifleElement(p), damageSource: "rifle", hitEnemies: Game.createHitList(), splitCount: p.rifleSplit ? 2 : 0, lastSplit: false, bounce: !!p.rifleRicochet, bounced: false });
     }
-    for (var i = 0; i < 3; i++) S.particles.push({ x: muzzle.x + U.rand(-3, 3), y: muzzle.y + U.rand(-3, 3), vx: U.rand(-20, 20), vy: U.rand(-65, -25), life: .18, maxLife: .18, color: bulletColor, size: U.rand(2, 4) });
+    var sparkCount = S.enemies.length >= ((C.performance && C.performance.crowdCount) || 24) ? 1 : 3, spark;
+    for (spark = 0; spark < sparkCount; spark++) S.particles.push({ x: muzzle.x + U.rand(-3, 3), y: muzzle.y + U.rand(-3, 3), vx: U.rand(-20, 20), vy: U.rand(-65, -25), life: .18, maxLife: .18, color: bulletColor, size: U.rand(2, 4) });
     return lanes;
   };
   Game.spawnRifleSubBullets = function (bullet) {
@@ -347,7 +404,7 @@
     bullet.lastSplit = true;
     for (var side = -1; side <= 1; side += 2) {
       var angle = baseAngle + side * (progress.subSpread || .34), speed = 300 * .9;
-      S.bullets.push({ x: bullet.x, y: bullet.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: bullet.damage * scale, critical: false, radius: Math.max(2, bullet.radius * .85), pierce: 0, color: bullet.color, element: bullet.element, damageSource: bullet.damageSource, hitEnemies: [], splitCount: 0, lastSplit: true, bounce: false, bounced: true });
+      S.bullets.push({ x: bullet.x, y: bullet.y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: bullet.damage * scale, critical: false, radius: Math.max(2, bullet.radius * .85), pierce: 0, color: bullet.color, element: bullet.element, damageSource: bullet.damageSource, hitEnemies: Game.createHitList(), splitCount: 0, lastSplit: true, bounce: false, bounced: true });
     }
   };
   Game.fire = function () {
@@ -378,13 +435,20 @@
   Game.getSkillTargetAngle = function (type, origin, preferredAwayFrom) {
     var skill = S.player.skills[type], targetAngle = null, bestTime = Infinity, bestDiversity = -1;
     var rangeLine = Game.getSkillRangeLine(type);
-    S.enemies.forEach(function (enemy) {
-      if (enemy.y < rangeLine) return;
-      var info = C.enemies[enemy.type], speed = Game.getEnemyMoveSpeed(enemy);
-      var attackY = Game.getEnemyHoldY(info);
-      var predictedX = enemy.x, predictedY = enemy.y, flightTime = 0, targetX, targetY;
-      for (var i = 0; i < 3; i++) {
-        var dx = predictedX - origin.x, dy = predictedY - origin.y;
+    var ei, enemy, info, speed, attackY, predictedX, predictedY, flightTime, targetX, targetY, dx, dy, pass, aimPasses;
+    aimPasses = S.enemies.length >= ((C.performance && C.performance.crowdCount) || 24) ? 1 : 3;
+    for (ei = 0; ei < S.enemies.length; ei++) {
+      enemy = S.enemies[ei];
+      if (enemy.y < rangeLine) continue;
+      info = C.enemies[enemy.type];
+      speed = Game.getEnemyMoveSpeed(enemy);
+      attackY = Game.getEnemyHoldY(info);
+      predictedX = enemy.x;
+      predictedY = enemy.y;
+      flightTime = 0;
+      for (pass = 0; pass < aimPasses; pass++) {
+        dx = predictedX - origin.x;
+        dy = predictedY - origin.y;
         flightTime = Math.max(0, (Math.sqrt(dx * dx + dy * dy) - skill.projectileRadius) / skill.projectileSpeed);
         predictedY = Math.min(attackY, enemy.y + speed * flightTime);
         targetX = predictedX;
@@ -407,7 +471,7 @@
         bestDiversity = diversity;
         targetAngle = angle;
       }
-    });
+    }
     return targetAngle;
   };
   Game.getElectromagneticTargets = function (skill) {
@@ -528,7 +592,7 @@
       var explosionRadius = skill.explosionRadius * (Game.hasProgressMilestone(type, 2) ? 1.15 : 1);
       var impactKnockback = skill.impactKnockback * (Game.hasProgressMilestone(type, 12) ? 1.2 : 1);
       var explosionKnockback = skill.explosionKnockback * (Game.hasProgressMilestone(type, 12) ? 1.2 : 1);
-      S.skillProjectiles.push({ type: type, x: origin.x, y: origin.y, vx: Math.cos(angle) * skill.projectileSpeed, vy: Math.sin(angle) * skill.projectileSpeed, radius: skill.projectileRadius, impactDamage: skill.impactDamage, impactKnockback: impactKnockback, explosionDamage: skill.explosionDamage, explosionRadius: explosionRadius, explosionKnockback: explosionKnockback, burnDps: skill.burnDps, burnDuration: skill.burnDuration + (Game.hasProgressMilestone(type, 7) ? 1 : 0), pierce: skill.pierce + (Game.hasProgressMilestone(type, 18) ? 1 : 0), impactBurn: Game.hasProgressMilestone(type, 18), ignoreBurnImmunity: Game.hasProgressMilestone(type, 26), secondaryExplosion: Game.hasProgressMilestone(type, 22), sacrificeEnabled: !!skill.sacrificeEnabled, hasImpacted: false, fuseTimer: 0, critical: false, element: Game.getSkillElement(type), damageSource: type, progressSkillId: type, hitEnemies: [] });
+      S.skillProjectiles.push({ type: type, x: origin.x, y: origin.y, vx: Math.cos(angle) * skill.projectileSpeed, vy: Math.sin(angle) * skill.projectileSpeed, radius: skill.projectileRadius, impactDamage: skill.impactDamage, impactKnockback: impactKnockback, explosionDamage: skill.explosionDamage, explosionRadius: explosionRadius, explosionKnockback: explosionKnockback, burnDps: skill.burnDps, burnDuration: skill.burnDuration + (Game.hasProgressMilestone(type, 7) ? 1 : 0), pierce: skill.pierce + (Game.hasProgressMilestone(type, 18) ? 1 : 0), impactBurn: Game.hasProgressMilestone(type, 18), ignoreBurnImmunity: Game.hasProgressMilestone(type, 26), secondaryExplosion: Game.hasProgressMilestone(type, 22), sacrificeEnabled: !!skill.sacrificeEnabled, hasImpacted: false, fuseTimer: 0, critical: false, element: Game.getSkillElement(type), damageSource: type, progressSkillId: type, hitEnemies: Game.createHitList() });
       return;
     }
     if (type === "airBlade") {
@@ -540,7 +604,7 @@
       var woundExtraFactor = Math.max(skill.woundExtraFactor, Game.hasProgressMilestone("airBlade", 26) ? .4 : 0);
       for (var blade = 0; blade < bladeLanes; blade++) {
         var bladeAngle = skill.chaosBladeEnabled ? U.rand(0, Math.PI * 2) : angle + (blade - (bladeLanes - 1) / 2) * C.spreadAngle;
-        S.skillProjectiles.push({ type: type, x: origin.x, y: origin.y, vx: Math.cos(bladeAngle) * skill.projectileSpeed, vy: Math.sin(bladeAngle) * skill.projectileSpeed, radius: bladeRadius, damage: skill.damage, knockback: bladeKnockback, pierce: bladePierce, woundDuration: skill.woundDuration, woundFactor: skill.woundFactor, woundExtraDuration: woundExtraDuration, woundExtraFactor: woundExtraFactor, critical: false, element: Game.getSkillElement(type), damageSource: type, progressSkillId: type, hitEnemies: [] });
+        S.skillProjectiles.push({ type: type, x: origin.x, y: origin.y, vx: Math.cos(bladeAngle) * skill.projectileSpeed, vy: Math.sin(bladeAngle) * skill.projectileSpeed, radius: bladeRadius, damage: skill.damage, knockback: bladeKnockback, pierce: bladePierce, woundDuration: skill.woundDuration, woundFactor: skill.woundFactor, woundExtraDuration: woundExtraDuration, woundExtraFactor: woundExtraFactor, critical: false, element: Game.getSkillElement(type), damageSource: type, progressSkillId: type, hitEnemies: Game.createHitList() });
       }
       return;
     }
@@ -555,7 +619,7 @@
     var dryIceMaxStacks = skill.frostbiteMaxStacks + (Game.hasProgressMilestone("dryIce", 26) ? 20 : 0);
     for (var lane = 0; lane < lanes; lane++) {
       var bulletAngle = angle + (lane - (lanes - 1) / 2) * C.spreadAngle;
-      S.skillProjectiles.push({ type: type, x: origin.x, y: origin.y, vx: Math.cos(bulletAngle) * skill.projectileSpeed, vy: Math.sin(bulletAngle) * skill.projectileSpeed, radius: skill.projectileRadius * (bigIce ? 1.8 : 1), damage: skill.damage * (bigIce ? 1.5 : 1), knockback: skill.knockback, pierce: dryIcePierce, splitCount: dryIceSplitCount, slowDuration: dryIceSlowDuration, freezeDuration: dryIceFreezeDuration, slowFactor: dryIceSlowFactor, frostbiteEnabled: !!skill.frostbiteEnabled, frostbiteSource: type, frostbiteDps: skill.frostbiteDps, frostbiteDuration: dryIceFrostbiteDuration, frostbiteMaxStacks: dryIceMaxStacks, bigIceEnabled: bigIce, critical: false, element: Game.getSkillElement(type), damageSource: type, hitEnemies: [] });
+      S.skillProjectiles.push({ type: type, x: origin.x, y: origin.y, vx: Math.cos(bulletAngle) * skill.projectileSpeed, vy: Math.sin(bulletAngle) * skill.projectileSpeed, radius: skill.projectileRadius * (bigIce ? 1.8 : 1), damage: skill.damage * (bigIce ? 1.5 : 1), knockback: skill.knockback, pierce: dryIcePierce, splitCount: dryIceSplitCount, slowDuration: dryIceSlowDuration, freezeDuration: dryIceFreezeDuration, slowFactor: dryIceSlowFactor, frostbiteEnabled: !!skill.frostbiteEnabled, frostbiteSource: type, frostbiteDps: skill.frostbiteDps, frostbiteDuration: dryIceFrostbiteDuration, frostbiteMaxStacks: dryIceMaxStacks, bigIceEnabled: bigIce, critical: false, element: Game.getSkillElement(type), damageSource: type, hitEnemies: Game.createHitList() });
     }
   };
   Game.launchArmoredCars = function (skill) {
@@ -858,7 +922,7 @@
     var angle = Math.atan2(projectile.vy, projectile.vx), count = projectile.splitCount;
     for (var i = 0; i < count; i++) {
       var shardAngle = angle + (i - (count - 1) / 2) * .2;
-      S.skillProjectiles.push({ type: "iceShard", x: enemy.x, y: enemy.y, vx: Math.cos(shardAngle) * 245, vy: Math.sin(shardAngle) * 245, radius: Math.max(3, projectile.radius * .58), damage: projectile.damage * .45, knockback: projectile.knockback * .5, pierce: 0, splitCount: 0, slowDuration: projectile.slowDuration, freezeDuration: projectile.freezeDuration, slowFactor: projectile.slowFactor, frostbiteEnabled: projectile.frostbiteEnabled, frostbiteSource: projectile.frostbiteSource, frostbiteDps: projectile.frostbiteDps, frostbiteDuration: projectile.frostbiteDuration, frostbiteMaxStacks: projectile.frostbiteMaxStacks, critical: false, element: projectile.element, damageSource: "dryIce", hitEnemies: [enemy], isShard: true });
+      S.skillProjectiles.push({ type: "iceShard", x: enemy.x, y: enemy.y, vx: Math.cos(shardAngle) * 245, vy: Math.sin(shardAngle) * 245, radius: Math.max(3, projectile.radius * .58), damage: projectile.damage * .45, knockback: projectile.knockback * .5, pierce: 0, splitCount: 0, slowDuration: projectile.slowDuration, freezeDuration: projectile.freezeDuration, slowFactor: projectile.slowFactor, frostbiteEnabled: projectile.frostbiteEnabled, frostbiteSource: projectile.frostbiteSource, frostbiteDps: projectile.frostbiteDps, frostbiteDuration: projectile.frostbiteDuration, frostbiteMaxStacks: projectile.frostbiteMaxStacks, critical: false, element: projectile.element, damageSource: "dryIce", hitEnemies: Game.createHitList(enemy), isShard: true });
     }
   };
   Game.spawnSacrificeProjectile = function (projectile, enemy) {
@@ -876,7 +940,7 @@
       explosionDamage: projectile.explosionDamage * 1.3, explosionRadius: projectile.explosionRadius * 1.2, explosionKnockback: projectile.explosionKnockback,
       burnDps: projectile.burnDps, burnDuration: projectile.burnDuration, pierce: 1, impactBurn: projectile.impactBurn, ignoreBurnImmunity: projectile.ignoreBurnImmunity,
       secondaryExplosion: projectile.secondaryExplosion, sacrificeEnabled: false, fromSacrifice: true, hasImpacted: false, fuseTimer: 0, critical: false,
-      element: projectile.element, damageSource: "thermobaric", progressSkillId: "thermobaric", hitEnemies: []
+      element: projectile.element, damageSource: "thermobaric", progressSkillId: "thermobaric", hitEnemies: Game.createHitList()
     };
     S.skillProjectiles.push(shot);
     S.explosions.push({ type: "sacrificeBurst", x: enemy.x, y: enemy.y, radius: 18, life: .28, duration: .28 });
@@ -887,7 +951,7 @@
     var baseAngle = Math.atan2(projectile.vy, projectile.vx), count = 3;
     for (var i = 0; i < count; i++) {
       var shardAngle = baseAngle + i * (Math.PI * 2 / count);
-      S.skillProjectiles.push({ type: "iceShard", x: enemy.x, y: enemy.y, vx: Math.cos(shardAngle) * 245, vy: Math.sin(shardAngle) * 245, radius: Math.max(3, projectile.radius * .58), damage: projectile.damage * .45, knockback: 0, pierce: 1, splitCount: 0, slowDuration: projectile.slowDuration, freezeDuration: projectile.freezeDuration, slowFactor: projectile.slowFactor, frostbiteEnabled: projectile.frostbiteEnabled, frostbiteSource: projectile.frostbiteSource, frostbiteDps: projectile.frostbiteDps, frostbiteDuration: projectile.frostbiteDuration, frostbiteMaxStacks: projectile.frostbiteMaxStacks, critical: false, element: projectile.element, damageSource: "dryIce", progressSkillId: "dryIce", hitEnemies: [enemy], fromBigIce: true });
+      S.skillProjectiles.push({ type: "iceShard", x: enemy.x, y: enemy.y, vx: Math.cos(shardAngle) * 245, vy: Math.sin(shardAngle) * 245, radius: Math.max(3, projectile.radius * .58), damage: projectile.damage * .45, knockback: 0, pierce: 1, splitCount: 0, slowDuration: projectile.slowDuration, freezeDuration: projectile.freezeDuration, slowFactor: projectile.slowFactor, frostbiteEnabled: projectile.frostbiteEnabled, frostbiteSource: projectile.frostbiteSource, frostbiteDps: projectile.frostbiteDps, frostbiteDuration: projectile.frostbiteDuration, frostbiteMaxStacks: projectile.frostbiteMaxStacks, critical: false, element: projectile.element, damageSource: "dryIce", progressSkillId: "dryIce", hitEnemies: Game.createHitList(enemy), fromBigIce: true });
     }
   };
   Game.updateSkillProjectiles = function (dt) {
@@ -935,17 +999,18 @@
         projectile.fuseTimer = Math.max(0, projectile.fuseTimer - dt);
         if (projectile.fuseTimer === 0) { Game.explodeThermobaric(projectile); removed = true; }
       }
-      for (var j = S.enemies.length - 1; j >= 0 && !removed; j--) {
-        var enemy = S.enemies[j], radius = C.enemies[enemy.type].radius + projectile.radius;
+      if (!removed) Game.forEnemiesNear(projectile.x, projectile.y, projectile.radius + 80, function (enemy) {
+        if (removed || enemy.hp <= 0) return;
+        var radius = C.enemies[enemy.type].radius + projectile.radius;
         var hitDx = projectile.x - enemy.x, hitDy = projectile.y - enemy.y;
-        if (projectile.hitEnemies.indexOf(enemy) >= 0 || hitDx * hitDx + hitDy * hitDy >= radius * radius) continue;
-        projectile.hitEnemies.push(enemy);
+        if (Game.hasHitEnemy(projectile.hitEnemies, enemy) || hitDx * hitDx + hitDy * hitDy >= radius * radius) return;
+        Game.markHitEnemy(projectile.hitEnemies, enemy);
         if (projectile.type === "thermobaric" && projectile.sacrificeEnabled && !projectile.fromSacrifice && projectile.hitEnemies.length === 1) Game.spawnSacrificeProjectile(projectile, enemy);
         if (projectile.type === "thermobaric") {
           Game.damageEnemy(enemy, projectile.impactDamage, projectile);
           if (projectile.impactBurn) Game.applyBurn(enemy, projectile.burnDps, projectile.burnDuration, "thermobaric", { ignoreImmunity: !!projectile.ignoreBurnImmunity });
           Game.applyKnockback(enemy, projectile.x - projectile.vx, projectile.y - projectile.vy, projectile.impactKnockback);
-          if (enemy.hp <= 0) Game.killEnemy(j);
+          if (enemy.hp <= 0) Game.killEnemyRef(enemy);
           if (Game.blocksProjectile(enemy)) { Game.explodeThermobaric(projectile); removed = true; }
           else if (projectile.pierce > 0) { projectile.pierce--; projectile.hasImpacted = true; projectile.fuseTimer = .18; }
           else { Game.explodeThermobaric(projectile); removed = true; }
@@ -958,14 +1023,14 @@
           if (projectile.woundDuration > 0 || projectile.woundExtraDuration > 0) Game.applyWound(enemy, projectile.woundDuration, projectile.woundFactor, projectile.woundExtraDuration, projectile.woundExtraFactor);
           Game.splitDryIceProjectile(projectile, enemy);
           Game.emitBigIceShards(projectile, enemy);
-          if (enemy.hp <= 0) Game.killEnemy(j);
+          if (enemy.hp <= 0) Game.killEnemyRef(enemy);
           if (Game.blocksProjectile(enemy)) removed = true;
           else {
             projectile.pierce--;
             if (projectile.pierce < 0) removed = true;
           }
         }
-      }
+      });
       if (removed) S.skillProjectiles.splice(i, 1);
     }
   };
@@ -988,7 +1053,7 @@
     if (strike.frozenShards && wasFrozen) {
       for (var shard = 0; shard < 4; shard++) {
         var shardAngle = Math.PI * 2 * shard / 4;
-        S.skillProjectiles.push({ type: "electromagneticShard", x: centerX, y: centerY, vx: Math.cos(shardAngle) * 245, vy: Math.sin(shardAngle) * 245, radius: 5, damage: strike.damage * .25, knockback: 0, pierce: 0, splitCount: 0, slowDuration: 0, freezeDuration: .5, slowFactor: .58, frostbiteEnabled: false, critical: false, element: "ice", damageSource: "electromagnetic", progressSkillId: "electromagnetic", hitEnemies: [] });
+        S.skillProjectiles.push({ type: "electromagneticShard", x: centerX, y: centerY, vx: Math.cos(shardAngle) * 245, vy: Math.sin(shardAngle) * 245, radius: 5, damage: strike.damage * .25, knockback: 0, pierce: 0, splitCount: 0, slowDuration: 0, freezeDuration: .5, slowFactor: .58, frostbiteEnabled: false, critical: false, element: "ice", damageSource: "electromagnetic", progressSkillId: "electromagnetic", hitEnemies: Game.createHitList() });
       }
     }
     if (strike.burnZone && wasBurning) S.electromagneticZones.push({ x: centerX, y: centerY, radius: 38, life: 1, duration: 1, tickInterval: .25, tickTimer: 0, tickDamage: strike.damage * .2, slowFactor: .6, slowDuration: 1, element: strike.element, damageSource: "electromagnetic" });
@@ -1030,7 +1095,7 @@
   };
   Game.spawnElectromagneticChain = function (strike, enemy) {
     var chainSkill = { bounces: Math.max(0, strike.chainTargets - 1), damage: strike.damage * .45, stunDuration: 0, jumpDelay: .08, burnEnabled: false };
-    var taken = [enemy], start = Game.getChainLightningJumpTarget(enemy, { hitEnemies: [enemy] }, taken);
+    var taken = [enemy], start = Game.getChainLightningJumpTarget(enemy, { hitEnemies: Game.createHitList(enemy) }, taken);
     if (!start) return;
     var chain = Game.buildChainLightning(chainSkill, { x: enemy.x, y: enemy.y }, start, taken);
     chain.damageSource = "electromagnetic";
@@ -1292,7 +1357,7 @@
   };
   Game.spawnWhirlwindBlade = function (tornado, enemy) {
     var air = S.player.skills.airBlade, source = air && air.unlocked ? air : C.skillDefaults.airBlade, angle = Math.atan2(enemy.y - tornado.y, enemy.x - tornado.x);
-    S.skillProjectiles.push({ type: "airBlade", x: tornado.x, y: tornado.y, vx: Math.cos(angle) * source.projectileSpeed, vy: Math.sin(angle) * source.projectileSpeed, radius: source.projectileRadius, damage: source.damage, knockback: 0, pierce: 0, woundDuration: 0, woundFactor: 0, woundExtraDuration: 0, woundExtraFactor: 0, critical: false, noWeaponEffects: true, fromWhirlwind: true, element: Game.getSkillElement("whirlwindCannon"), damageSource: "whirlwindCannon", progressSkillId: "whirlwindCannon", hitEnemies: [] });
+    S.skillProjectiles.push({ type: "airBlade", x: tornado.x, y: tornado.y, vx: Math.cos(angle) * source.projectileSpeed, vy: Math.sin(angle) * source.projectileSpeed, radius: source.projectileRadius, damage: source.damage, knockback: 0, pierce: 0, woundDuration: 0, woundFactor: 0, woundExtraDuration: 0, woundExtraFactor: 0, critical: false, noWeaponEffects: true, fromWhirlwind: true, element: Game.getSkillElement("whirlwindCannon"), damageSource: "whirlwindCannon", progressSkillId: "whirlwindCannon", hitEnemies: Game.createHitList() });
   };
   Game.moveWhirlwind = function (tornado, dt) {
     var field = Game.getWhirlwindField(tornado.radius);
@@ -1438,7 +1503,7 @@
       type: "airBlade", x: drone.x, y: drone.y, vx: Math.cos(angle) * source.projectileSpeed, vy: Math.sin(angle) * source.projectileSpeed,
       radius: source.projectileRadius, damage: source.damage, knockback: 0, pierce: 0,
       woundDuration: 0, woundFactor: 0, woundExtraDuration: 0, woundExtraFactor: 0,
-      critical: false, noWeaponEffects: true, fromDrone: true, element: Game.getSkillElement("drone"), damageSource: "drone", progressSkillId: "drone", hitEnemies: [enemy]
+      critical: false, noWeaponEffects: true, fromDrone: true, element: Game.getSkillElement("drone"), damageSource: "drone", progressSkillId: "drone", hitEnemies: Game.createHitList(enemy)
     });
     return S.skillProjectiles[S.skillProjectiles.length - 1];
   };
@@ -1507,7 +1572,7 @@
   Game.getChainLightningJumpTarget = function (from, chain, taken) {
     var best = null, bestDistance = Infinity, fallback = null, fallbackDistance = Infinity;
     S.enemies.forEach(function (enemy) {
-      if (chain.hitEnemies.indexOf(enemy) >= 0) return;
+      if (Game.hasHitEnemy(chain.hitEnemies, enemy)) return;
       var dx = enemy.x - from.x, dy = enemy.y - from.y, distance = dx * dx + dy * dy;
       if (taken && taken.indexOf(enemy) >= 0) {
         if (distance < fallbackDistance) { fallbackDistance = distance; fallback = enemy; }
@@ -1521,7 +1586,7 @@
     var chain = {
       type: "chainLightning", originX: origin.x, originY: origin.y,
       nodes: [{ target: start, x: start.x, y: start.y, struck: false }],
-      hitEnemies: [start], next: 0, timer: 0, life: .32, jumpDelay: Math.max(.03, skill.jumpDelay || .08),
+      hitEnemies: Game.createHitList(start), next: 0, timer: 0, life: .32, jumpDelay: Math.max(.03, skill.jumpDelay || .08),
       damage: skill.damage, stunDuration: skill.stunDuration, element: Game.getSkillElement("chainLightning"), damageSource: "chainLightning", progressSkillId: "chainLightning",
       burnEnabled: !!skill.burnEnabled, burnDps: skill.burnDps || 0, burnDuration: skill.burnDuration || 0
     };
@@ -1530,7 +1595,7 @@
       var next = Game.getChainLightningJumpTarget(cursor, chain, taken);
       if (!next) break;
       chain.nodes.push({ target: next, x: next.x, y: next.y, struck: false });
-      chain.hitEnemies.push(next);
+      Game.markHitEnemy(chain.hitEnemies, next);
       cursor = next;
     }
     return chain;
@@ -1573,7 +1638,7 @@
     return true;
   };
   Game.spawnFreeChainLightning = function (enemy) {
-    var defaults = C.skillDefaults.chainLightning, taken = [enemy], start = Game.getChainLightningJumpTarget(enemy, { hitEnemies: [enemy] }, taken), chain;
+    var defaults = C.skillDefaults.chainLightning, taken = [enemy], start = Game.getChainLightningJumpTarget(enemy, { hitEnemies: Game.createHitList(enemy) }, taken), chain;
     if (!start) return;
     chain = Game.buildChainLightning({ bounces: defaults.bounces, damage: defaults.damage, stunDuration: defaults.stunDuration, jumpDelay: defaults.jumpDelay, burnEnabled: false }, { x: enemy.x, y: enemy.y }, start, taken);
     chain.freeChain = true;

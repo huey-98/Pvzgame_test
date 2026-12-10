@@ -3,7 +3,9 @@
   "use strict";
   var C = Game.config, S = Game.state, U = Game.utils;
   var canvas = null, ctx = null, pixelRatio = 1, resizeBound = false;
+  var bgCache = null, bgCacheW = 0, bgCacheH = 0, enemySpriteCache = {};
   Game.view = { canvas: null, ctx: null };
+  function crowdActive() { return S.enemies && S.enemies.length >= ((C.performance && C.performance.crowdCount) || 24); }
 
   function resizeCanvas() {
     if (!canvas || !ctx) return;
@@ -142,37 +144,44 @@
     if (Game.syncAccountDialog) Game.syncAccountDialog();
   };
 
-  Game.drawBackground = function () {
-    var gradient = ctx.createLinearGradient(0, 0, 0, C.height);
+  function paintStaticBackground(target) {
+    var gradient = target.createLinearGradient(0, 0, 0, C.height);
     gradient.addColorStop(0, "#102f42");
     gradient.addColorStop(.55, "#0a1f2c");
     gradient.addColorStop(1, "#050d14");
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, C.width, C.height);
-
-    var glow = ctx.createRadialGradient(C.width / 2, 116, 8, C.width / 2, 116, 260);
+    target.fillStyle = gradient;
+    target.fillRect(0, 0, C.width, C.height);
+    var glow = target.createRadialGradient(C.width / 2, 116, 8, C.width / 2, 116, 260);
     glow.addColorStop(0, "rgba(58, 168, 192, .16)");
     glow.addColorStop(1, "rgba(58, 168, 192, 0)");
-    ctx.fillStyle = glow;
-    ctx.fillRect(0, 0, C.width, C.height);
-
-    ctx.strokeStyle = "rgba(153, 205, 218, .055)";
-    ctx.lineWidth = 1;
-    for (var x = 15; x < C.width; x += 36) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, C.height); ctx.stroke(); }
-    for (var y = 86; y < C.height; y += 36) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(C.width, y); ctx.stroke(); }
-
-    // 远处的城市剪影，增加纵深但不干扰战斗对象。
-    ctx.fillStyle = "rgba(3, 12, 18, .42)";
+    target.fillStyle = glow;
+    target.fillRect(0, 0, C.width, C.height);
+    target.strokeStyle = "rgba(153, 205, 218, .055)";
+    target.lineWidth = 1;
+    for (var x = 15; x < C.width; x += 36) { target.beginPath(); target.moveTo(x, 0); target.lineTo(x, C.height); target.stroke(); }
+    for (var y = 86; y < C.height; y += 36) { target.beginPath(); target.moveTo(0, y); target.lineTo(C.width, y); target.stroke(); }
+    target.fillStyle = "rgba(3, 12, 18, .42)";
     for (var building = 0; building < 8; building++) {
       var buildingX = building * 52 - 8, buildingH = 38 + (building * 29) % 80;
-      ctx.fillRect(buildingX, 310 - buildingH, 42, buildingH);
-      ctx.fillStyle = "rgba(104, 216, 255, .06)";
-      for (var windowY = 324 - buildingH; windowY < 306; windowY += 16) ctx.fillRect(buildingX + 9, windowY, 5, 5);
-      ctx.fillStyle = "rgba(3, 12, 18, .42)";
+      target.fillRect(buildingX, 310 - buildingH, 42, buildingH);
+      target.fillStyle = "rgba(104, 216, 255, .06)";
+      for (var windowY = 324 - buildingH; windowY < 306; windowY += 16) target.fillRect(buildingX + 9, windowY, 5, 5);
+      target.fillStyle = "rgba(3, 12, 18, .42)";
     }
-
-    ctx.fillStyle = "rgba(255, 255, 255, .025)";
-    for (var i = 0; i < 7; i++) ctx.fillRect((i * 67 + 18) % C.width, 125 + (i * 83) % C.height, 26, 10);
+    target.fillStyle = "rgba(255, 255, 255, .025)";
+    for (var i = 0; i < 7; i++) target.fillRect((i * 67 + 18) % C.width, 125 + (i * 83) % C.height, 26, 10);
+  }
+  Game.drawBackground = function () {
+    if ((!bgCache || bgCacheW !== C.width || bgCacheH !== C.height) && typeof document !== "undefined" && document.createElement) {
+      bgCacheW = C.width;
+      bgCacheH = C.height;
+      bgCache = document.createElement("canvas");
+      bgCache.width = C.width;
+      bgCache.height = C.height;
+      paintStaticBackground(bgCache.getContext("2d"));
+    }
+    if (bgCache) ctx.drawImage(bgCache, 0, 0);
+    else paintStaticBackground(ctx);
     var lineY = S.player ? S.player.y + 24 : C.height - 52;
     ctx.strokeStyle = "rgba(255, 107, 107, .28)";
     ctx.setLineDash([5, 7]);
@@ -232,7 +241,6 @@
     ctx.save();
     ctx.translate(p.x, p.y);
     ctx.imageSmoothingEnabled = true;
-    if (ctx.imageSmoothingQuality) ctx.imageSmoothingQuality = "high";
     ctx.fillStyle = "rgba(0, 0, 0, .45)";
     ctx.beginPath(); ctx.ellipse(2, bodySpec.height - bodySpec.anchorY - 3, bodySpec.width * .36, 7, 0, 0, Math.PI * 2); ctx.fill();
     if (rifle && rifleSpec) {
@@ -331,7 +339,7 @@
       ctx.translate(bullet.x, bullet.y);
       ctx.rotate(angle);
       ctx.fillStyle = bulletColor;
-      ctx.shadowColor = bulletColor; ctx.shadowBlur = 9;
+      if (!crowdActive()) { ctx.shadowColor = bulletColor; ctx.shadowBlur = 9; }
       ctx.beginPath(); ctx.ellipse(0, 0, bullet.radius * 1.9, bullet.radius * .62, 0, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     });
@@ -628,8 +636,7 @@
   function drawFlameCrown(r, phase) {
     var tongues = [[-r * .72, r * .05, -r * 1.02, -r * 1.04, .76], [r * .72, r * .14, r * 1.04, -r * .96, .7], [-r * .3, r * .56, -r * .44, r * .04, .5], [r * .34, r * .62, r * .5, r * .1, .46]], i;
     ctx.save();
-    ctx.shadowColor = "rgba(255, 155, 82, .8)";
-    ctx.shadowBlur = Math.max(6, r * .7);
+    if (!crowdActive()) { ctx.shadowColor = "rgba(255, 155, 82, .8)"; ctx.shadowBlur = Math.max(6, r * .7); }
     for (i = 0; i < tongues.length; i++) {
       var rootX = tongues[i][0], rootY = tongues[i][1], size = tongues[i][4];
       var tipX = tongues[i][2] + Math.sin(phase + i * 2.1) * r * .16, tipY = tongues[i][3] + Math.cos(phase * .8 + i) * r * .05;
@@ -2026,12 +2033,84 @@
   Game.getEnemyModelScale = function (enemy, options) {
     return Game.isBossEnemy(enemy) && !(options && options.noBossScale) ? (C.bossModelScale || 1) : 1;
   };
+  function enemySpriteKey(enemy) {
+    var key = enemy.type;
+    if ((enemy.type === "armored" || enemy.type === "armoredElite") && !enemy.armorCharges) key += ":broke";
+    return key;
+  }
+  function getEnemySprite(enemy, info) {
+    if (typeof document === "undefined" || !document.createElement) return null;
+    var key = enemySpriteKey(enemy);
+    if (Object.prototype.hasOwnProperty.call(enemySpriteCache, key)) return enemySpriteCache[key];
+    var r = info.radius, extent = Math.ceil(r * 3.8 + 16), scale = (C.performance && C.performance.spriteScale) || 2;
+    var sheet = document.createElement("canvas"), off, prev, dummy;
+    sheet.width = Math.ceil(extent * 2 * scale);
+    sheet.height = Math.ceil(extent * 2 * scale);
+    off = sheet.getContext("2d");
+    if (!off) return null;
+    off.setTransform(scale, 0, 0, scale, extent, extent);
+    dummy = { type: enemy.type, x: 0, y: 0, hp: 1, maxHp: 1, hitFlash: 0, slow: 0, hideHealthBar: true, armorCharges: enemy.armorCharges || 0, armorFlash: 0, control: 0, controlType: "", burn: 0, wound: 0, woundExtra: 0, rageTimer: 0 };
+    prev = ctx;
+    ctx = off;
+    try {
+      Game.drawEnemies(dummy, undefined, { bake: true, noBossScale: true });
+    } catch (err) {
+      ctx = prev;
+      enemySpriteCache[key] = null;
+      return null;
+    }
+    ctx = prev;
+    enemySpriteCache[key] = { canvas: sheet, extent: extent, dw: extent * 2, dh: extent * 2 };
+    return enemySpriteCache[key];
+  }
+  function drawEnemyLiveOverlays(enemy, info, r, auraReach, isElite, crowd) {
+    var controlled = Game.isHardControlled(enemy);
+    if (isElite) {
+      ctx.strokeStyle = "#ffd166"; ctx.lineWidth = Math.max(1.2, r * .07);
+      ctx.beginPath(); ctx.arc(0, 0, auraReach + 4, 0, Math.PI * 2); ctx.stroke();
+    }
+    if (enemy.slow > 0 || controlled) {
+      ctx.strokeStyle = controlled ? statusInfo(enemy.controlType).color : statusInfo("slow").color;
+      ctx.lineWidth = controlled ? 2.5 : 1.5;
+      ctx.setLineDash(controlled ? [3, 2] : [5, 4]);
+      ctx.beginPath(); ctx.arc(0, 0, auraReach + 7, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (controlled && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
+    var regenLimit = info.regenBelowHpRatio ? enemy.maxHp * info.regenBelowHpRatio : enemy.maxHp;
+    if (info.regenPerSecond > 0 && enemy.hp < regenLimit) {
+      ctx.save();
+      ctx.globalAlpha = crowd ? .4 : .3 + .25 * Math.sin(S.session.elapsed * 5);
+      ctx.strokeStyle = C.colors.green; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(0, 0, r * ((enemy.type === "wheelchair" || enemy.type === "wheelchairElite") ? 1.72 : .82), 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    if (enemy.wound > 0) {
+      var woundReach = r * (info.flying ? 1.85 : 1.5);
+      ctx.save();
+      ctx.globalAlpha = crowd ? .55 : .45 + .3 * Math.sin((S.session ? S.session.elapsed : 0) * 6);
+      ctx.strokeStyle = "#5ef2a0";
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.arc(0, 0, woundReach, Math.PI * 1.08, Math.PI * 1.92); ctx.stroke();
+      if (enemy.woundExtra > 0) {
+        ctx.strokeStyle = "#e8fff2";
+        ctx.setLineDash([3, 2]);
+        ctx.beginPath(); ctx.arc(0, 0, woundReach * 1.22, Math.PI * 1.14, Math.PI * 1.86); ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
   Game.drawEnemies = function (singleEnemy, layer, options) {
-    (singleEnemy ? [singleEnemy] : S.enemies).forEach(function (enemy) {
-      var info = C.enemies[enemy.type], r = info.radius, pulse = 1 + Math.sin(S.session.elapsed * 4) * .03;
-      var phase = S.session.elapsed * 1.4 + enemy.x * .05 + enemy.y * .03;
-      if (layer === "air" && !info.flying) return;
-      if (layer === "ground" && info.flying) return;
+    var list = singleEnemy ? [singleEnemy] : S.enemies, ei, enemy, bake = options && options.bake;
+    var crowd = !singleEnemy && !bake && crowdActive();
+    var elapsed = S.session ? S.session.elapsed : 0;
+    for (ei = 0; ei < list.length; ei++) {
+      enemy = list[ei];
+      var info = C.enemies[enemy.type], r = info.radius, pulse = (bake || crowd) ? 1 : 1 + Math.sin(elapsed * 4) * .03;
+      var phase = bake ? 0 : elapsed * 1.4 + enemy.x * .05 + enemy.y * .03;
+      if (layer === "air" && !info.flying) continue;
+      if (layer === "ground" && info.flying) continue;
       var isRunner = enemy.type === "runner" || enemy.type === "runnerElite", isElite = info.codexCategory === "elite";
       var isSplitter = enemy.type === "splitter" || enemy.type === "splitterElite" || enemy.type === "splitterChild" || enemy.type === "splitterEliteChild";
       var isTwoHead = enemy.type === "splitter" || enemy.type === "splitterElite";
@@ -2052,7 +2131,7 @@
       var modelScale = Game.getEnemyModelScale(enemy, options), visualRadius = r * modelScale;
       if (!singleEnemy) {
         var cullMargin = (C.performance && C.performance.cullMargin) || 32;
-        if (enemy.y < -visualRadius - cullMargin || enemy.y > C.height + visualRadius + cullMargin) return;
+        if (enemy.y < -visualRadius - cullMargin || enemy.y > C.height + visualRadius + cullMargin) continue;
       }
       var auraReach = info.flying ? r * 1.7 : r;
       var shirtColor = isSplitter ? (isElite ? "#584a84" : "#463c6b")
@@ -2063,48 +2142,63 @@
         : isPuppet ? (isElite ? "#221a30" : "#2b2338")
         : isElite ? (isArmored ? "#333f48" : isBasketball ? "#4f2d0f" : isFlame ? "#2b1109" : isSnowman ? "#6d94a4" : isThunder ? "#2b2258" : isShield ? "#2b3b47" : isChainsaw ? "#202c29" : "#3b3026")
         : isRunner ? "#382b2d" : isBoss ? "#281c2a" : isArmored ? "#28323a" : isBasketball ? "#4a2a12" : isFlame ? "#3a1c14" : isSnowman ? "#7fa6b6" : isThunder ? "#3a2f6b" : isShield ? "#344852" : isChainsaw ? "#2d3935" : "#243c39";
+      if (!singleEnemy && !bake && C.performance && C.performance.spriteCache !== false) {
+        var spr = getEnemySprite(enemy, info);
+        if (spr) {
+          ctx.save();
+          ctx.translate(enemy.x, enemy.y);
+          ctx.scale(pulse * modelScale, pulse * modelScale);
+          if (enemy.hitFlash > 0) ctx.globalAlpha = .45;
+          ctx.drawImage(spr.canvas, -spr.extent, -spr.extent, spr.dw, spr.dh);
+          ctx.globalAlpha = 1;
+          drawEnemyLiveOverlays(enemy, info, r, auraReach, isElite, crowd);
+          ctx.restore();
+          drawEnemyVitals(enemy, visualRadius);
+          continue;
+        }
+      }
       ctx.save();
       ctx.translate(enemy.x, enemy.y);
       ctx.scale(pulse * modelScale, pulse * modelScale);
-      if (isElite) {
-        ctx.shadowColor = "rgba(255, 209, 102, .72)"; ctx.shadowBlur = 13;
+      if (isElite && !bake) {
+        if (!crowd) { ctx.shadowColor = "rgba(255, 209, 102, .72)"; ctx.shadowBlur = 13; }
         ctx.strokeStyle = "#ffd166"; ctx.lineWidth = Math.max(1.5, r * .09);
         ctx.beginPath(); ctx.arc(0, 0, auraReach + 4, 0, Math.PI * 2); ctx.stroke();
         ctx.shadowBlur = 0;
       }
       var controlled = Game.isHardControlled(enemy);
-      if (enemy.slow > 0 || controlled) {
+      if (!bake && (enemy.slow > 0 || controlled)) {
         ctx.strokeStyle = controlled ? statusInfo(enemy.controlType).color : statusInfo("slow").color;
         ctx.lineWidth = controlled ? 2.5 : 1.5;
         ctx.setLineDash(controlled ? [3, 2] : [5, 4]);
         ctx.beginPath(); ctx.arc(0, 0, auraReach + 7, 0, Math.PI * 2); ctx.stroke();
         ctx.setLineDash([]);
       }
-      if (isBoss) { ctx.shadowColor = "rgba(255, 107, 107, .65)"; ctx.shadowBlur = 18; }
+      if (isBoss && !bake && !crowd) { ctx.shadowColor = "rgba(255, 107, 107, .65)"; ctx.shadowBlur = 18; }
       if (enemy.hitFlash > 0) ctx.globalAlpha = .45;
 
       if (isBird) {
         drawBirdBody(r, info, isElite, S.session.elapsed * 8 + enemy.x * .07 + enemy.y * .05);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isWasp) {
         drawWaspBody(r, info, isElite, S.session.elapsed * 11 + enemy.x * .07 + enemy.y * .05);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isFrostBeast) {
         drawFrostBeast(r, info, isElite, S.session.elapsed * 1.6 + enemy.x * .05 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isChainsaw) {
@@ -2118,8 +2212,8 @@
         drawChainsawBody(r, info, isElite, S.session.elapsed * 8 + enemy.x * .06 + enemy.y * .04);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isDevourer) {
@@ -2131,16 +2225,16 @@
         drawDevourerBody(r, info, S.session.elapsed * 2 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isWarden) {
         drawWardenBody(r, info, S.session.elapsed * 2 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isDeepSeaBeast) {
@@ -2152,8 +2246,8 @@
         drawDeepSeaBeastBody(r, info, S.session.elapsed * 1.8 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isFlameMaster) {
@@ -2165,8 +2259,8 @@
         drawFlameMasterBody(r, info, S.session.elapsed * 2.2 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isStormVanguard) {
@@ -2178,8 +2272,8 @@
         drawStormVanguardBody(r, info, S.session.elapsed * 2.6 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isMechanicalPioneer) {
@@ -2191,24 +2285,24 @@
         drawMechanicalPioneerBody(r, info, S.session.elapsed * 1.9 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isPuppetDoll) {
         drawPuppetDollBody(r, info, S.session.elapsed * 1.8 + enemy.x * .08 + enemy.y * .04);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       if (isLizard) {
         drawLizardBody(r, info, isElite, S.session.elapsed * 4.2 + enemy.x * .06 + enemy.y * .04);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
-        drawEnemyVitals(enemy, visualRadius);
-        return;
+        if (!bake) drawEnemyVitals(enemy, visualRadius);
+        continue;
       }
 
       drawHumanoidZombieBase(r, info, isElite, phase, shirtColor, shirtShadow, { isWheelchair: isWheelchair });
@@ -2286,8 +2380,8 @@
       if (isShield) drawShield(r, info, isElite, S.session.elapsed * 2 + enemy.x * .05 + enemy.y * .03);
       if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
       ctx.restore();
-      drawEnemyVitals(enemy, visualRadius);
-    });
+      if (!bake) drawEnemyVitals(enemy, visualRadius);
+    }
   };
   Game.drawEnemyHealthBar = function (enemy, r, bars) {
     var cfg = C.bossHealth;
@@ -2302,8 +2396,7 @@
     ctx.save();
     U.roundedRect(ctx, x, y, width, height, height / 2, cfg.track, "rgba(0, 0, 0, .35)");
     U.roundedRect(ctx, x, y, Math.max(height, width * fill), height, height / 2, C.colors.red);
-    ctx.shadowColor = "rgba(0, 0, 0, .85)";
-    ctx.shadowBlur = 4;
+    if (!crowdActive()) { ctx.shadowColor = "rgba(0, 0, 0, .85)"; ctx.shadowBlur = 4; }
     text("×" + remaining, x + width - 6, y + height / 2 + 3.5, "bold 9px Segoe UI, Microsoft YaHei", C.colors.text, "right");
     ctx.restore();
   };
@@ -2972,10 +3065,18 @@
       ctx.globalAlpha = (1 - progress) * .42;
       ctx.strokeStyle = sparkColor; ctx.lineWidth = Math.max(1, 2.4 * (1 - progress));
       ctx.beginPath(); ctx.arc(explosion.x, explosion.y, radius * (1.04 + progress * .12), 0, Math.PI * 2); ctx.stroke();
-      drawRadialSparks(explosion.x, explosion.y, radius * 1.05, sparkColor, (1 - progress) * .62, 7, progress * 8);
+      if (!crowdActive()) drawRadialSparks(explosion.x, explosion.y, radius * 1.05, sparkColor, (1 - progress) * .62, 7, progress * 8);
       ctx.restore();
     });
-    S.particles.forEach(function (particle) { if (particle.x < -12 || particle.x > C.width + 12 || particle.y < -12 || particle.y > C.height + 12) return; ctx.globalAlpha = U.clamp(particle.life / particle.maxLife, 0, 1); ctx.fillStyle = particle.color; ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2); ctx.fill(); });
+    var pi, particle, crowdFx = crowdActive();
+    for (pi = 0; pi < S.particles.length; pi++) {
+      particle = S.particles[pi];
+      if (particle.x < -12 || particle.x > C.width + 12 || particle.y < -12 || particle.y > C.height + 12) continue;
+      ctx.globalAlpha = U.clamp(particle.life / particle.maxLife, 0, 1);
+      ctx.fillStyle = particle.color;
+      if (crowdFx) ctx.fillRect(particle.x - particle.size, particle.y - particle.size, particle.size * 2, particle.size * 2);
+      else { ctx.beginPath(); ctx.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2); ctx.fill(); }
+    }
     ctx.globalAlpha = 1;
     S.texts.forEach(function (item) { if (item.x < -24 || item.x > C.width + 24 || item.y < -24 || item.y > C.height + 24) return; ctx.globalAlpha = U.clamp(item.life, 0, 1); text(item.text, item.x, item.y, "bold 11px Segoe UI, Microsoft YaHei", item.color, "center"); });
     ctx.globalAlpha = 1;
