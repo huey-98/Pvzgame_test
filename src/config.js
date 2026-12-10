@@ -651,6 +651,13 @@
     { total: 12, interval: .52, mix: ["frostBeastElite", "lizardElite"], elite: "waspElite" },
     { total: 14, interval: .48, mix: ["puppetElite", "wheelchairElite"], boss: true }
   ];
+  var dungeonHuntWaves = [
+    { total: 14, interval: .48, mix: ["normal", "basketball"] },
+    { total: 16, interval: .44, mix: ["runner", "wasp"] },
+    { total: 18, interval: .4, mix: ["splitter", "wheelchair"] },
+    { total: 16, interval: .42, mix: ["lizard", "thunder"], elite: "basketballElite" },
+    { total: 20, interval: .36, mix: ["snowman", "puppet"] }
+  ];
   Game.config = {
     width: 360, height: 640, maxLevel: 20, maxSkillSlots: 4, superTraitChance: .2, wallMaxHp: 1000, armorBlockWindow: .12, xpBase: 15, xpMultiplier: 1.13, xpBonus: 6, rifleSideOffset: -6, muzzleDistance: 34, magazineCapacity: 35, reloadDuration: 2, spreadAngle: .12, flyingHover: 16, bossModelScale: 1.5,
     sprites: {
@@ -1337,7 +1344,8 @@
     ],
     dungeons: [
       { id: 51, name: "限时守夜", subtitle: "倒计时内守住城墙", brief: "90 秒内守住防线即可通关，不必清场；波次循环且生命随圈略增，没有首领。", unlocked: true, hpScale: 1.45, xpScale: .42, winMode: "survive", holdDuration: 90, waves: dungeonNightWaves },
-      { id: 52, name: "精英突围", subtitle: "短线精英波与首领", brief: "五波精英混编压线，末波尸潮领主登场；清场即胜，不占用主线关卡进度。", unlocked: true, hpScale: 1.8, xpScale: .55, winMode: "clear", waves: dungeonEliteWaves }
+      { id: 52, name: "精英突围", subtitle: "短线精英波与首领", brief: "五波精英混编压线，末波尸潮领主登场；清场即胜，不占用主线关卡进度。", unlocked: true, hpScale: 1.8, xpScale: .55, winMode: "clear", waves: dungeonEliteWaves },
+      { id: 53, name: "猎杀配额", subtitle: "打满击杀数即可通关", brief: "击杀满 50 即胜，不必清场也没有倒计时；篮球、毒蜂、轮椅等压线，波次循环加血，没有首领。", unlocked: true, hpScale: 1.55, xpScale: .48, winMode: "quota", killTarget: 50, waves: dungeonHuntWaves }
     ],
     waves: levelOneWaves
   };
