@@ -2033,8 +2033,12 @@
   Game.getEnemyModelScale = function (enemy, options) {
     return Game.isBossEnemy(enemy) && !(options && options.noBossScale) ? (C.bossModelScale || 1) : 1;
   };
+  function enemySpriteFrame(elapsed) {
+    return ((elapsed * 8) | 0) % 8;
+  }
   function enemySpriteKey(enemy) {
-    var key = enemy.type;
+    var elapsed = S.session ? S.session.elapsed : 0;
+    var key = enemy.type + ":" + enemySpriteFrame(elapsed);
     if ((enemy.type === "armored" || enemy.type === "armoredElite") && !enemy.armorCharges) key += ":broke";
     return key;
   }
@@ -2043,7 +2047,7 @@
     var key = enemySpriteKey(enemy);
     if (Object.prototype.hasOwnProperty.call(enemySpriteCache, key)) return enemySpriteCache[key];
     var r = info.radius, extent = Math.ceil(r * 3.8 + 16), scale = (C.performance && C.performance.spriteScale) || 2;
-    var sheet = document.createElement("canvas"), off, prev, dummy;
+    var sheet = document.createElement("canvas"), off, prev, dummy, elapsed = S.session ? S.session.elapsed : 0;
     sheet.width = Math.ceil(extent * 2 * scale);
     sheet.height = Math.ceil(extent * 2 * scale);
     off = sheet.getContext("2d");
@@ -2053,7 +2057,7 @@
     prev = ctx;
     ctx = off;
     try {
-      Game.drawEnemies(dummy, undefined, { bake: true, noBossScale: true });
+      Game.drawEnemies(dummy, undefined, { bake: true, noBossScale: true, bakeElapsed: enemySpriteFrame(elapsed) / 8 });
     } catch (err) {
       ctx = prev;
       enemySpriteCache[key] = null;
@@ -2100,15 +2104,31 @@
       }
       ctx.restore();
     }
+    if (Game.isRaging(enemy)) {
+      ctx.save();
+      if (!crowd) { ctx.shadowColor = "rgba(255, 155, 82, .9)"; ctx.shadowBlur = 16; }
+      ctx.strokeStyle = "#ff9b52"; ctx.lineWidth = Math.max(2, r * .1);
+      ctx.beginPath(); ctx.arc(0, 0, auraReach + 9 + Math.sin((S.session ? S.session.elapsed : 0) * 12) * 2, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    if ((enemy.type === "armored" || enemy.type === "armoredElite") && enemy.armorCharges && enemy.armorFlash > 0) {
+      ctx.save();
+      ctx.shadowColor = "rgba(150, 230, 255, .95)"; ctx.shadowBlur = 14;
+      ctx.fillStyle = "#6f7f8c";
+      ctx.beginPath(); ctx.arc(-r * .72, -r * .18, r * .3, 0, Math.PI * 2); ctx.arc(r * .72, -r * .18, r * .3, 0, Math.PI * 2); ctx.fill();
+      U.roundedRect(ctx, -r * .78, -r * .2, r * 1.56, r * .82, r * .22, "#5f6f7c", "#93a8b6");
+      ctx.restore();
+    }
   }
   Game.drawEnemies = function (singleEnemy, layer, options) {
     var list = singleEnemy ? [singleEnemy] : S.enemies, ei, enemy, bake = options && options.bake;
     var crowd = !singleEnemy && !bake && crowdActive();
     var elapsed = S.session ? S.session.elapsed : 0;
+    if (options && typeof options.bakeElapsed === "number") elapsed = options.bakeElapsed;
     for (ei = 0; ei < list.length; ei++) {
       enemy = list[ei];
       var info = C.enemies[enemy.type], r = info.radius, pulse = (bake || crowd) ? 1 : 1 + Math.sin(elapsed * 4) * .03;
-      var phase = bake ? 0 : elapsed * 1.4 + enemy.x * .05 + enemy.y * .03;
+      var phase = elapsed * 1.4 + (bake ? 0 : enemy.x * .05 + enemy.y * .03);
       if (layer === "air" && !info.flying) continue;
       if (layer === "ground" && info.flying) continue;
       var isRunner = enemy.type === "runner" || enemy.type === "runnerElite", isElite = info.codexCategory === "elite";
@@ -2178,7 +2198,7 @@
       if (enemy.hitFlash > 0) ctx.globalAlpha = .45;
 
       if (isBird) {
-        drawBirdBody(r, info, isElite, S.session.elapsed * 8 + enemy.x * .07 + enemy.y * .05);
+        drawBirdBody(r, info, isElite, elapsed * 8 + enemy.x * .07 + enemy.y * .05);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2186,7 +2206,7 @@
       }
 
       if (isWasp) {
-        drawWaspBody(r, info, isElite, S.session.elapsed * 11 + enemy.x * .07 + enemy.y * .05);
+        drawWaspBody(r, info, isElite, elapsed * 11 + enemy.x * .07 + enemy.y * .05);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2194,7 +2214,7 @@
       }
 
       if (isFrostBeast) {
-        drawFrostBeast(r, info, isElite, S.session.elapsed * 1.6 + enemy.x * .05 + enemy.y * .03);
+        drawFrostBeast(r, info, isElite, elapsed * 1.6 + enemy.x * .05 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2206,10 +2226,10 @@
           ctx.save();
           ctx.shadowColor = "rgba(255, 155, 82, .9)"; ctx.shadowBlur = 16;
           ctx.strokeStyle = "#ff9b52"; ctx.lineWidth = Math.max(2, r * .1);
-          ctx.beginPath(); ctx.arc(0, 0, auraReach + 9 + Math.sin(S.session.elapsed * 12) * 2, 0, Math.PI * 2); ctx.stroke();
+          ctx.beginPath(); ctx.arc(0, 0, auraReach + 9 + Math.sin(elapsed * 12) * 2, 0, Math.PI * 2); ctx.stroke();
           ctx.restore();
         }
-        drawChainsawBody(r, info, isElite, S.session.elapsed * 8 + enemy.x * .06 + enemy.y * .04);
+        drawChainsawBody(r, info, isElite, elapsed * 8 + enemy.x * .06 + enemy.y * .04);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2222,7 +2242,7 @@
         ctx.strokeStyle = "#b7f36b"; ctx.lineWidth = Math.max(2, r * .08);
         ctx.beginPath(); ctx.arc(0, r * .35, r * 1.22, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
-        drawDevourerBody(r, info, S.session.elapsed * 2 + enemy.x * .04 + enemy.y * .03);
+        drawDevourerBody(r, info, elapsed * 2 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2230,7 +2250,7 @@
       }
 
       if (isWarden) {
-        drawWardenBody(r, info, S.session.elapsed * 2 + enemy.x * .04 + enemy.y * .03);
+        drawWardenBody(r, info, elapsed * 2 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2243,7 +2263,7 @@
         ctx.strokeStyle = "#76d7ff"; ctx.lineWidth = Math.max(2, r * .08);
         ctx.beginPath(); ctx.arc(0, r * .12, r * 1.2, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
-        drawDeepSeaBeastBody(r, info, S.session.elapsed * 1.8 + enemy.x * .04 + enemy.y * .03);
+        drawDeepSeaBeastBody(r, info, elapsed * 1.8 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2254,9 +2274,9 @@
         ctx.save();
         ctx.shadowColor = "rgba(255, 138, 61, .78)"; ctx.shadowBlur = Math.max(10, r * .5);
         ctx.strokeStyle = "#ff9b52"; ctx.lineWidth = Math.max(2, r * .075);
-        ctx.beginPath(); ctx.arc(0, r * .12, r * 1.24 + Math.sin(S.session.elapsed * 4) * r * .025, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, r * .12, r * 1.24 + Math.sin(elapsed * 4) * r * .025, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
-        drawFlameMasterBody(r, info, S.session.elapsed * 2.2 + enemy.x * .04 + enemy.y * .03);
+        drawFlameMasterBody(r, info, elapsed * 2.2 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2267,9 +2287,9 @@
         ctx.save();
         ctx.shadowColor = "rgba(143, 244, 255, .8)"; ctx.shadowBlur = Math.max(12, r * .55);
         ctx.strokeStyle = "#8ff4ff"; ctx.lineWidth = Math.max(2, r * .075);
-        ctx.beginPath(); ctx.arc(0, r * .08, r * 1.28 + Math.sin(S.session.elapsed * 5) * r * .03, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, r * .08, r * 1.28 + Math.sin(elapsed * 5) * r * .03, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
-        drawStormVanguardBody(r, info, S.session.elapsed * 2.6 + enemy.x * .04 + enemy.y * .03);
+        drawStormVanguardBody(r, info, elapsed * 2.6 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2280,9 +2300,9 @@
         ctx.save();
         ctx.shadowColor = "rgba(231, 237, 240, .68)"; ctx.shadowBlur = Math.max(10, r * .42);
         ctx.strokeStyle = "#f4f7fa"; ctx.lineWidth = Math.max(2, r * .07);
-        ctx.beginPath(); ctx.arc(0, r * .1, r * 1.24 + Math.sin(S.session.elapsed * 3.4) * r * .02, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(0, r * .1, r * 1.24 + Math.sin(elapsed * 3.4) * r * .02, 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
-        drawMechanicalPioneerBody(r, info, S.session.elapsed * 1.9 + enemy.x * .04 + enemy.y * .03);
+        drawMechanicalPioneerBody(r, info, elapsed * 1.9 + enemy.x * .04 + enemy.y * .03);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2290,7 +2310,7 @@
       }
 
       if (isPuppetDoll) {
-        drawPuppetDollBody(r, info, S.session.elapsed * 1.8 + enemy.x * .08 + enemy.y * .04);
+        drawPuppetDollBody(r, info, elapsed * 1.8 + enemy.x * .08 + enemy.y * .04);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2298,7 +2318,7 @@
       }
 
       if (isLizard) {
-        drawLizardBody(r, info, isElite, S.session.elapsed * 4.2 + enemy.x * .06 + enemy.y * .04);
+        drawLizardBody(r, info, isElite, elapsed * 4.2 + enemy.x * .06 + enemy.y * .04);
         if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
         ctx.restore();
         if (!bake) drawEnemyVitals(enemy, visualRadius);
@@ -2331,19 +2351,19 @@
         drawZombieHead(r, info, -r * .4, -r * .74, .74);
         drawZombieHead(r, info, r * .4, -r * .74, .74);
       } else drawZombieHead(r, info, 0, -r * .72, 1, isSnowman);
-      if (isBomber) drawBomberBomb(enemy, r, info, isElite, S.session.elapsed * 3.6 + enemy.x * .05 + enemy.y * .03);
+      if (isBomber) drawBomberBomb(enemy, r, info, isElite, elapsed * 3.6 + enemy.x * .05 + enemy.y * .03);
 
       // 特殊僵尸的识别部件。
        if (isRunner) { ctx.strokeStyle = isElite ? "#fff0a5" : "#ffe0a7"; ctx.lineWidth = Math.max(1, r * .12); ctx.beginPath(); ctx.moveTo(-r * .7, r * .55); ctx.lineTo(-r * 1.18, r * .9); ctx.moveTo(r * .7, r * .48); ctx.lineTo(r * 1.16, r * .72); ctx.stroke(); }
-      if (isFlame) drawFlameCrown(r, S.session.elapsed * 6 + enemy.x * .06 + enemy.y * .04);
-      if (isSnowman) drawSnowmanMarks(r, S.session.elapsed * 1.6 + enemy.x * .05);
-      if (isThunder) drawThunderMarks(r, S.session.elapsed * 7 + enemy.x * .06 + enemy.y * .04);
-      if (isPuppet) drawPuppetRig(r, info, isElite, S.session.elapsed * 1.5 + enemy.x * .05 + enemy.y * .03);
+      if (isFlame) drawFlameCrown(r, elapsed * 6 + enemy.x * .06 + enemy.y * .04);
+      if (isSnowman) drawSnowmanMarks(r, elapsed * 1.6 + enemy.x * .05);
+      if (isThunder) drawThunderMarks(r, elapsed * 7 + enemy.x * .06 + enemy.y * .04);
+      if (isPuppet) drawPuppetRig(r, info, isElite, elapsed * 1.5 + enemy.x * .05 + enemy.y * .03);
       if (isBoss) { ctx.fillStyle = "#6d3949"; ctx.beginPath(); ctx.moveTo(-r * .65, -r * 1.18); ctx.lineTo(-r * .82, -r * 1.7); ctx.lineTo(-r * .35, -r * 1.35); ctx.lineTo(0, -r * 1.78); ctx.lineTo(r * .3, -r * 1.3); ctx.lineTo(r * .82, -r * 1.7); ctx.lineTo(r * .65, -r * 1.1); ctx.closePath(); ctx.fill(); ctx.strokeStyle = C.colors.red; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, 0, r + 5, 0, Math.PI * 2); ctx.stroke(); }
       var regenLimit = info.regenBelowHpRatio ? enemy.maxHp * info.regenBelowHpRatio : enemy.maxHp;
       if (info.regenPerSecond > 0 && enemy.hp < regenLimit) {
         ctx.save();
-        ctx.globalAlpha = .3 + .25 * Math.sin(S.session.elapsed * 5);
+        ctx.globalAlpha = .3 + .25 * Math.sin(elapsed * 5);
         ctx.strokeStyle = C.colors.green; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(0, 0, r * (isWheelchair ? 1.72 : .82), 0, Math.PI * 2); ctx.stroke();
         ctx.restore();
@@ -2377,7 +2397,7 @@
         ctx.beginPath(); ctx.arc(ballX - ballR * 1.05, ballY, ballR * .72, -Math.PI * .42, Math.PI * .42); ctx.stroke();
         ctx.beginPath(); ctx.arc(ballX + ballR * 1.05, ballY, ballR * .72, Math.PI * .58, Math.PI * 1.42); ctx.stroke();
       }
-      if (isShield) drawShield(r, info, isElite, S.session.elapsed * 2 + enemy.x * .05 + enemy.y * .03);
+      if (isShield) drawShield(r, info, isElite, elapsed * 2 + enemy.x * .05 + enemy.y * .03);
       if (Game.isHardControlled(enemy) && enemy.controlType === "freeze") drawFreezeShell(enemy, r, info);
       ctx.restore();
       if (!bake) drawEnemyVitals(enemy, visualRadius);

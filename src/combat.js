@@ -146,6 +146,19 @@
       }
     }
   };
+  Game.forProjectileHits = function (projectile, extraRadius, fn) {
+    var hits = [], i, vx, vy;
+    if (!projectile) return;
+    Game.forEnemiesNear(projectile.x, projectile.y, projectile.radius + extraRadius, function (enemy) {
+      hits.push(enemy);
+    });
+    vx = projectile.vx || 0;
+    vy = projectile.vy || 0;
+    hits.sort(function (a, b) {
+      return ((a.x - projectile.x) * vx + (a.y - projectile.y) * vy) - ((b.x - projectile.x) * vx + (b.y - projectile.y) * vy);
+    });
+    for (i = 0; i < hits.length; i++) fn(hits[i]);
+  };
   Game.killEnemyRef = function (enemy) {
     var list = S.enemies, i;
     if (!enemy || enemy.hp > 0) return;
@@ -999,7 +1012,7 @@
         projectile.fuseTimer = Math.max(0, projectile.fuseTimer - dt);
         if (projectile.fuseTimer === 0) { Game.explodeThermobaric(projectile); removed = true; }
       }
-      if (!removed) Game.forEnemiesNear(projectile.x, projectile.y, projectile.radius + 80, function (enemy) {
+      if (!removed) Game.forProjectileHits(projectile, 80, function (enemy) {
         if (removed || enemy.hp <= 0) return;
         var radius = C.enemies[enemy.type].radius + projectile.radius;
         var hitDx = projectile.x - enemy.x, hitDy = projectile.y - enemy.y;

@@ -45,7 +45,7 @@
       var bullet = S.bullets[i];
       bullet.x += bullet.vx * dt; bullet.y += bullet.vy * dt;
       var removed = bullet.y < -20 || bullet.x < -20 || bullet.x > C.width + 20;
-      if (!removed) Game.forEnemiesNear(bullet.x, bullet.y, bullet.radius + 80, function (enemy) {
+      if (!removed) Game.forProjectileHits(bullet, 80, function (enemy) {
         if (removed || enemy.hp <= 0) return;
         var radius = C.enemies[enemy.type].radius + bullet.radius;
         var bulletDx = bullet.x - enemy.x, bulletDy = bullet.y - enemy.y;
