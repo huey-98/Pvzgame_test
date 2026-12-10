@@ -11,7 +11,7 @@
   Game.onViewResize = null;
   Game.reactOwnsScreen = function (screen) {
     if (Game.shell !== "react") return false;
-    return screen === "menu" || screen === "levelSelect" || screen === "login" || screen === "account" || screen === "attributes" || screen === "character" || screen === "equipment" || screen === "equipmentBag" || screen === "wall" || screen === "skillProgress" || screen === "zombieCodex" || screen === "skillCodex";
+    return screen === "menu" || screen === "levelSelect" || screen === "dungeonSelect" || screen === "login" || screen === "account" || screen === "attributes" || screen === "character" || screen === "equipment" || screen === "equipmentBag" || screen === "wall" || screen === "skillProgress" || screen === "zombieCodex" || screen === "skillCodex";
   };
   Game.getWaveBossType = function (wave) {
     var type = wave && wave.bossType;
@@ -19,7 +19,7 @@
   };
   Game.reset = function () {
     var s = Game.state;
-    var level = C.levels.find(function (item) { return item.id === s.selectedLevel; });
+    var level = Game.getMission(s.selectedLevel);
     var waves = level && level.waves && level.waves.length ? level.waves : C.waves;
     var skills = {};
     Object.keys(C.skillDefaults).forEach(function (id) {
@@ -47,12 +47,21 @@
     s.gemSynthesisOpen = false; s.gemSynthesisPage = 0; s.gemSynthesisFocus = 0; s.equipmentBagPart = "arm";
     s.wall = { x: C.width / 2, y: C.height - 125, width: C.width - 30, height: 30, maxHp: C.wallMaxHp, hp: C.wallMaxHp, blockMax: 0, blockCharges: 0 };
     if (Game.attributes) { Game.attributes.applyPlayer(s.player); Game.attributes.applyWall(s.wall); }
-    s.session = { level: s.selectedLevel, waves: waves, xpScale: (level && level.xpScale) || 1, hpScale: (level && level.hpScale) || 1, elapsed: 0, wave: 1, spawnCount: 0, spawnTimer: .25, eliteSpawned: false, bossSpawned: false, pendingWin: false, kills: 0, message: "", messageTimer: 0, reward: null };
+    s.session = { level: s.selectedLevel, waves: waves, xpScale: (level && level.xpScale) || 1, hpScale: (level && level.hpScale) || 1, elapsed: 0, wave: 1, spawnCount: 0, spawnTimer: .25, eliteSpawned: false, bossSpawned: false, pendingWin: false, kills: 0, message: "", messageTimer: 0, reward: null, dungeon: !!(level && level.winMode), winMode: (level && level.winMode) || "campaign", holdDuration: (level && level.holdDuration) || 0, loop: 0 };
   };
   Game.layoutWorld = function () {
     var s = Game.state;
     if (s.wall) s.wall.y = C.height - 125;
     if (s.player) s.player.y = C.height - 58;
+  };
+  Game.getMission = function (id) {
+    var found = C.levels.find(function (item) { return item.id === id; });
+    if (found) return found;
+    return (C.dungeons || []).find(function (item) { return item.id === id; }) || null;
+  };
+  Game.getSelectMissions = function () {
+    if (Game.state.screen === "dungeonSelect") return C.dungeons || [];
+    return C.levels;
   };
   Game.openLevelSelect = function () {
     var state = Game.state, target = Game.getContinueLevel(), index = C.levels.findIndex(function (item) { return item.id === target; });
@@ -61,8 +70,14 @@
     if (index >= 0) Game.scrollLevelIndexIntoView(index, true);
     state.screen = "levelSelect";
   };
+  Game.openDungeonSelect = function () {
+    var state = Game.state;
+    state.levelPreview = null;
+    state.levelScroll = 0;
+    state.screen = "dungeonSelect";
+  };
   Game.openLevelPreview = function (levelId) {
-    var level = C.levels.find(function (item) { return item.id === levelId; });
+    var level = Game.getMission(levelId);
     if (!level) return false;
     Game.state.levelPreview = level.id;
     return true;
@@ -289,13 +304,14 @@
     Game.settleRewards(false);
   };
   Game.start = function (levelId) {
-    var level = Game.config.levels.find(function (item) { return item.id === (levelId || Game.state.selectedLevel); });
+    var level = Game.getMission(levelId || Game.state.selectedLevel);
     if (!level || !Game.isLevelUnlocked(level.id)) return;
     Game.state.selectedLevel = level.id;
     Game.reset();
     Game.state.screen = "playing";
     setStartHint("none");
   };
+  Game.startDungeon = function (id) { Game.start(id); };
   Game.exitToMenu = function () { Game.reset(); Game.state.testArena = null; Game.state.screen = "menu"; setStartHint("block"); };
   Game.getProgress = function () { return Game.accounts.getProgress(); };
   Game.isLevelCompleted = function (levelId) { return Game.accounts.isCompleted(levelId); };
@@ -485,9 +501,9 @@
     return Game.accounts.synthesizeGems(partId, quality);
   };
   Game.isLevelUnlocked = function (levelId) {
-    var level = C.levels.find(function (item) { return item.id === levelId; });
+    var level = Game.getMission(levelId);
     if (!level) return false;
-    if (level.unlocked) return true;
+    if (level.winMode || level.unlocked) return true;
     return Game.isLevelCompleted(levelId - 1);
   };
   Game.getLevelListViewport = function () {
@@ -496,7 +512,7 @@
   };
   Game.getLevelScrollMax = function () {
     var viewport = Game.getLevelListViewport();
-    return Math.max(0, C.levels.length * C.levelSelect.rowHeight - viewport.h);
+    return Math.max(0, Game.getSelectMissions().length * C.levelSelect.rowHeight - viewport.h);
   };
   Game.scrollLevelList = function (delta) {
     var state = Game.state;
@@ -514,7 +530,7 @@
   Game.getVisibleLevelRange = function () {
     var geo = C.levelSelect, viewport = Game.getLevelListViewport(), scroll = Game.state.levelScroll || 0;
     var start = Math.max(0, Math.floor(scroll / geo.rowHeight));
-    var end = Math.min(C.levels.length, Math.ceil((scroll + viewport.h) / geo.rowHeight));
+    var end = Math.min(Game.getSelectMissions().length, Math.ceil((scroll + viewport.h) / geo.rowHeight));
     return { start: start, end: end };
   };
   Game.getLevelRowRect = function (index) {
@@ -733,7 +749,7 @@
     return { box: Game.getLevelBriefPanel(), groups: groups };
   };
   Game.getLevelRoster = function (levelId) {
-    var level = C.levels.find(function (item) { return item.id === levelId; });
+    var level = Game.getMission(levelId);
     var minions = [], elites = [], boss = null, bossWave = 0, minionSeen = {}, eliteSeen = {}, bossId = null;
     function collect(list, seen, id, wave) {
       var info = C.enemies[id];
@@ -746,7 +762,12 @@
       level.waves.forEach(function (wave, index) {
         var number = index + 1, unique = [];
         (wave.mix || []).forEach(function (id) { if (unique.indexOf(id) < 0) unique.push(id); });
-        unique.forEach(function (id) { collect(minions, minionSeen, id, number); });
+        unique.forEach(function (id) {
+          var info = C.enemies[id];
+          if (info && info.codexCategory === "elite") collect(elites, eliteSeen, id, number);
+          else if (info && info.codexCategory === "boss") { bossWave = number; bossId = id; }
+          else collect(minions, minionSeen, id, number);
+        });
         if (wave.elite) collect(elites, eliteSeen, wave.elite, number);
         (wave.elitePool || []).forEach(function (id) { collect(elites, eliteSeen, id, number); });
         if (wave.boss) { bossWave = number; bossId = Game.getWaveBossType(wave); }
@@ -771,11 +792,17 @@
     }
     return count;
   };
+  Game.completeDungeonWin = function () {
+    var s = Game.state, p = s.player;
+    if (s.screen !== "playing" || !s.session || !s.session.dungeon) return;
+    if (p && p.level < C.maxLevel) Game.grantMaxLevel();
+    Game.winLevel();
+  };
   Game.winLevel = function () {
     var s = Game.state;
     if (s.screen !== "playing" || !s.session) return;
     s.screen = "victory";
-    s.session.message = "关卡通关";
+    s.session.message = s.session.dungeon ? "副本通关" : "关卡通关";
     Game.reportRun(true);
     Game.settleRewards(true);
   };

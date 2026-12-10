@@ -126,7 +126,7 @@
     Game.drawHud();
     Game.updateTestControls();
     if (S.screen === "menu") Game.drawMenu();
-    if (S.screen === "levelSelect") Game.drawLevelSelect();
+    if (S.screen === "levelSelect" || S.screen === "dungeonSelect") Game.drawLevelSelect();
     if (S.screen === "zombieCodex") Game.drawZombieCodex();
     if (S.screen === "skillCodex") Game.drawSkillCodex();
     if (S.screen === "login") Game.drawLogin();
@@ -3130,12 +3130,13 @@
   Game.drawHud = function () {
     var p = S.player, session = S.session;
     if (!p || S.screen === "menu" || S.screen === "zombieCodex" || S.screen === "skillCodex" || S.screen === "attributes" || S.screen === "equipment" || S.screen === "wall" || S.screen === "character" || S.screen === "skillProgress") return;
-    var level = C.levels.find(function (item) { return item.id === session.level; });
+    var level = Game.getMission ? Game.getMission(session.level) : C.levels.find(function (item) { return item.id === session.level; });
+    var remain = session.winMode === "survive" ? Math.max(0, (session.holdDuration || 0) - (session.elapsed || 0)) : 0;
     Game.drawPauseButton(14, 15, 28, 28);
     ctx.save();
     ctx.shadowColor = "rgba(0, 0, 0, .72)"; ctx.shadowBlur = 6;
-    text(session.testArena ? "测试场" : level ? level.id + " " + level.name : "未知区域", C.width / 2, 27, "bold 15px Segoe UI, Microsoft YaHei", C.colors.text, "center");
-    text(session.testArena ? "自由战斗" : "第 " + session.wave + " / " + session.waves.length + " 波", C.width - 14, 25, "bold 9px Segoe UI, Microsoft YaHei", C.colors.muted, "right");
+    text(session.testArena ? "测试场" : level ? (session.dungeon ? level.name : level.id + " " + level.name) : "未知区域", C.width / 2, 27, "bold 15px Segoe UI, Microsoft YaHei", C.colors.text, "center");
+    text(session.testArena ? "自由战斗" : session.winMode === "survive" ? "剩余 " + Math.ceil(remain) + " 秒" : "第 " + session.wave + " / " + session.waves.length + " 波", C.width - 14, 25, "bold 9px Segoe UI, Microsoft YaHei", C.colors.muted, "right");
     ctx.restore();
     U.roundedRect(ctx, 54, 40, 148, 8, 4, "rgba(255,255,255,.12)");
     U.roundedRect(ctx, 54, 40, 148 * U.clamp(p.xp / p.nextXp, 0, 1), 8, 4, C.colors.cyan);
@@ -3276,6 +3277,7 @@
     text("步枪自动锁定目标 · 点击画面调整方向", C.width / 2, 226, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
     Game.button(buttons.start.x, buttons.start.y, buttons.start.w, buttons.start.h, "开始战斗", C.colors.green);
     Game.button(buttons.levelSelect.x, buttons.levelSelect.y, buttons.levelSelect.w, buttons.levelSelect.h, "选择关卡", C.colors.cyan);
+    Game.button(buttons.dungeonSelect.x, buttons.dungeonSelect.y, buttons.dungeonSelect.w, buttons.dungeonSelect.h, "选择副本", C.colors.purple);
     Game.button(buttons.testArena.x, buttons.testArena.y, buttons.testArena.w, buttons.testArena.h, "进入测试场", C.colors.yellow);
     Game.button(buttons.character.x, buttons.character.y, buttons.character.w, buttons.character.h, "角色", "#68d8ff");
     Game.button(buttons.skillCodex.x, buttons.skillCodex.y, buttons.skillCodex.w, buttons.skillCodex.h, "技能图鉴", C.colors.purple);
@@ -4144,7 +4146,7 @@
     text("?", cx, cy + 5, "bold 13px Segoe UI, Microsoft YaHei", unlocked ? C.colors.cyan : "#667985", "center");
   }
   Game.drawLevelBrief = function () {
-    var level = C.levels.filter(function (item) { return item.id === S.levelPreview; })[0];
+    var level = Game.getMission(S.levelPreview);
     if (!level) return;
     var layout = Game.getLevelBriefLayout(), box = layout.box, close = Game.getLevelBriefCloseRect();
     var left = box.x + 20, right = box.x + box.w - 20;
@@ -4174,20 +4176,21 @@
   };
   Game.drawLevelSelect = function () {
     var geo = C.levelSelect, viewport = Game.getLevelListViewport(), range = Game.getVisibleLevelRange();
-    var scrollMax = Game.getLevelScrollMax(), thumbHeight = scrollMax > 0 ? Math.max(34, viewport.h * viewport.h / (C.levels.length * geo.rowHeight)) : viewport.h;
+    var list = Game.getSelectMissions(), dungeon = S.screen === "dungeonSelect";
+    var scrollMax = Game.getLevelScrollMax(), thumbHeight = scrollMax > 0 ? Math.max(34, viewport.h * viewport.h / (list.length * geo.rowHeight)) : viewport.h;
     var thumbY = scrollMax > 0 ? viewport.y + (Game.state.levelScroll || 0) / scrollMax * (viewport.h - thumbHeight) : viewport.y;
     Game.overlay();
     panel(geo.panelX, geo.panelY, geo.panelWidth, geo.panelHeight, "rgba(10, 35, 49, .94)", "rgba(153, 205, 218, .18)", 20);
-    badge("MISSION SELECT", 105, 68, 150, C.colors.cyan);
-    text("选择关卡", C.width / 2, 112, "bold 25px Segoe UI, Microsoft YaHei", C.colors.yellow, "center");
-    text("所有关卡已开放 · 点击行开战，点 ? 看详情", C.width / 2, 135, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
+    badge(dungeon ? "DUNGEON SELECT" : "MISSION SELECT", 105, 68, 150, C.colors.cyan);
+    text(dungeon ? "选择副本" : "选择关卡", C.width / 2, 112, "bold 25px Segoe UI, Microsoft YaHei", C.colors.yellow, "center");
+    text(dungeon ? "复用防线与技能 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情", C.width / 2, 135, "12px Segoe UI, Microsoft YaHei", C.colors.muted, "center");
     U.roundedRect(ctx, viewport.x, viewport.y, viewport.w, viewport.h, 14, "rgba(13, 34, 46, .92)", "rgba(153, 205, 218, .16)");
     ctx.save();
     ctx.beginPath();
     ctx.rect(viewport.x, viewport.y, viewport.w, viewport.h);
     ctx.clip();
     for (var index = range.start; index < range.end; index++) {
-      var level = C.levels[index];
+      var level = list[index];
       var r = Game.getLevelRowRect(index), cy = r.y + r.h / 2;
       var unlocked = Game.isLevelUnlocked(level.id), completed = Game.isLevelCompleted(level.id);
       if (completed) U.roundedRect(ctx, r.x + 2, r.y + 10, 4, r.h - 20, 2, C.colors.green);
@@ -4197,7 +4200,7 @@
       if (!unlocked) text("未解锁", r.x + r.w - 16, cy + 4, "bold 10px Segoe UI, Microsoft YaHei", "#7e8d94", "right");
       else if (completed) text("已通关", r.x + r.w - 16, cy + 4, "bold 10px Segoe UI, Microsoft YaHei", C.colors.green, "right");
       else text("›", r.x + r.w - 18, cy + 6, "bold 18px Segoe UI, Microsoft YaHei", C.colors.cyan, "center");
-      if (index < C.levels.length - 1) U.roundedRect(ctx, r.x + 16, r.y + r.h - .5, r.w - 32, 1, .5, "rgba(153, 205, 218, .14)");
+      if (index < list.length - 1) U.roundedRect(ctx, r.x + 16, r.y + r.h - .5, r.w - 32, 1, .5, "rgba(153, 205, 218, .14)");
     }
     ctx.restore();
     if (scrollMax > 0) {

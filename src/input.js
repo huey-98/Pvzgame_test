@@ -57,7 +57,7 @@
 
   function handleLevelPointerMove(event) {
     if (Game.reactOwnsScreen && Game.reactOwnsScreen(S.screen)) return;
-    if (!levelDrag || S.screen !== "levelSelect" || S.levelPreview) return;
+    if (!levelDrag || (S.screen !== "levelSelect" && S.screen !== "dungeonSelect") || S.levelPreview) return;
     var point = Game.pointerPosition(event), delta = point.y - levelDrag.startY;
     if (!levelDrag.moved && Math.abs(delta) >= C.levelSelect.dragThreshold) levelDrag.moved = true;
     if (!levelDrag.moved) return;
@@ -66,18 +66,18 @@
   }
 
   function handleLevelPointerUp(event, cancelled) {
-    if (!levelDrag || S.screen !== "levelSelect") {
+    if (!levelDrag || (S.screen !== "levelSelect" && S.screen !== "dungeonSelect")) {
       releaseLevelPointer();
       return;
     }
-    var drag = levelDrag, point = Game.pointerPosition(event);
+    var drag = levelDrag, point = Game.pointerPosition(event), list = Game.getSelectMissions();
     releaseLevelPointer();
     if (cancelled || drag.moved || S.levelPreview) return;
-    for (var li = 0; li < C.levels.length; li++) {
+    for (var li = 0; li < list.length; li++) {
       var row = Game.getLevelRowRect(li);
       if (!pointInRect(point, row) || !pointInRect(point, Game.getLevelListViewport())) continue;
-      if (pointInRect(point, Game.getLevelInfoRect(li))) Game.openLevelPreview(C.levels[li].id);
-      else Game.start(C.levels[li].id);
+      if (pointInRect(point, Game.getLevelInfoRect(li))) Game.openLevelPreview(list[li].id);
+      else Game.start(list[li].id);
       return;
     }
   }
@@ -385,6 +385,7 @@
       if (pointInCircle(point, C.menu.accountCircle)) Game.openAccount();
       else if (pointInRect(point, menuButtons.start)) Game.start(Game.getContinueLevel());
       else if (pointInRect(point, menuButtons.levelSelect)) Game.openLevelSelect();
+      else if (menuButtons.dungeonSelect && pointInRect(point, menuButtons.dungeonSelect)) Game.openDungeonSelect();
       else if (pointInRect(point, menuButtons.testArena)) Game.startTestArena();
       else if (pointInRect(point, menuButtons.character)) Game.openCharacter();
       else if (pointInRect(point, menuButtons.skillCodex)) Game.openSkillCodex();
@@ -600,7 +601,7 @@
       return;
     }
     if (S.screen === "zombieCodex" || S.screen === "skillCodex") { handleCodexPointer(point, S.screen); return; }
-    if (S.screen === "levelSelect") {
+    if (S.screen === "levelSelect" || S.screen === "dungeonSelect") {
       handleLevelPointerDown(point, event);
       return;
     }
@@ -644,7 +645,7 @@
   addInputListener(window, "pointercancel", function (event) { handleLevelPointerUp(event, true); });
   addInputListener(canvas, "wheel", function (event) {
     if (Game.reactOwnsScreen && Game.reactOwnsScreen(S.screen)) return;
-    if (S.screen !== "levelSelect" || S.levelPreview) return;
+    if ((S.screen !== "levelSelect" && S.screen !== "dungeonSelect") || S.levelPreview) return;
     var point = Game.pointerPosition(event);
     if (!pointInRect(point, Game.getLevelListViewport())) return;
     var delta = event.deltaY || event.deltaX || 0;

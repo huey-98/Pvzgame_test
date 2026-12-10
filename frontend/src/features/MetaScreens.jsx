@@ -112,6 +112,7 @@ function MenuScreen(props) {
       <Text x={W / 2} y={226} size={12} align="center" color={c.muted}>步枪自动锁定目标 · 点击画面调整方向</Text>
       <Btn rect={buttons.start} label="开始战斗" color={c.green} onClick={function () { actions.startContinue(); }} />
       <Btn rect={buttons.levelSelect} label="选择关卡" color={c.cyan} onClick={function () { actions.openLevelSelect(); }} />
+      <Btn rect={buttons.dungeonSelect} label="选择副本" color={c.purple} onClick={function () { actions.openDungeonSelect(); }} />
       <Btn rect={buttons.testArena} label="进入测试场" color={c.yellow} onClick={function () { actions.startTestArena(); }} />
       <Btn rect={buttons.character} label="角色" color="#68d8ff" onClick={function () { actions.openCharacter(); }} />
       <Btn rect={buttons.skillCodex} label="技能图鉴" color={c.purple} onClick={function () { actions.openSkillCodex(); }} />
@@ -168,7 +169,8 @@ function LevelSelectScreen(props) {
   const ui = game().config.levelSelect;
   const c = colors(snapshot);
   const W = width();
-  const levels = game().config.levels || [];
+  const dungeon = snapshot.screen === "dungeonSelect";
+  const levels = game().getSelectMissions ? game().getSelectMissions() : (dungeon ? (game().config.dungeons || []) : (game().config.levels || []));
   const viewport = game().getLevelListViewport();
   const listRef = useRef(null);
   const dragRef = useRef(null);
@@ -228,9 +230,9 @@ function LevelSelectScreen(props) {
   return (
     <Stage width={snapshot.viewWidth} height={snapshot.viewHeight}>
       <Panel rect={{ x: ui.panelX, y: ui.panelY, w: ui.panelWidth, h: ui.panelHeight }} radius={20} fill="rgba(10, 35, 49, .94)" stroke="rgba(153, 205, 218, .18)" />
-      <Badge x={105} y={68} w={150} label="MISSION SELECT" color={c.cyan} />
-      <Text x={W / 2} y={112} size={25} bold align="center" color={c.yellow}>选择关卡</Text>
-      <Text x={W / 2} y={135} size={12} align="center" color={c.muted}>所有关卡已开放 · 点击行开战，点 ? 看详情</Text>
+      <Badge x={105} y={68} w={150} label={dungeon ? "DUNGEON SELECT" : "MISSION SELECT"} color={c.cyan} />
+      <Text x={W / 2} y={112} size={25} bold align="center" color={c.yellow}>{dungeon ? "选择副本" : "选择关卡"}</Text>
+      <Text x={W / 2} y={135} size={12} align="center" color={c.muted}>{dungeon ? "复用防线与技能 · 点击行开战，点 ? 看详情" : "所有关卡已开放 · 点击行开战，点 ? 看详情"}</Text>
       <Rect rect={viewport} radius={14} fill="rgba(13, 34, 46, .92)" stroke="rgba(153, 205, 218, .16)" />
       <div className="meta-clip" ref={listRef} style={{ left: viewport.x, top: viewport.y, width: viewport.w, height: viewport.h }} onPointerDown={function (event) {
         if (game().state.levelPreview) return;
@@ -1382,7 +1384,7 @@ export function MetaRoot(props) {
   const snapshot = props.snapshot;
   if (!snapshot || snapshot.shell !== "react" || !game() || !game().reactOwnsScreen(snapshot.screen)) return null;
   if (snapshot.screen === "menu") return <MenuScreen snapshot={snapshot} />;
-  if (snapshot.screen === "levelSelect") return <LevelSelectScreen snapshot={snapshot} />;
+  if (snapshot.screen === "levelSelect" || snapshot.screen === "dungeonSelect") return <LevelSelectScreen snapshot={snapshot} />;
   if (snapshot.screen === "login") return <LoginScreen snapshot={snapshot} />;
   if (snapshot.screen === "account") return <AccountScreen snapshot={snapshot} />;
   if (snapshot.screen === "attributes") return <AttributesScreen snapshot={snapshot} />;

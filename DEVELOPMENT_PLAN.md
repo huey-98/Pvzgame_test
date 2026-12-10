@@ -19,6 +19,7 @@
 | 新增词条 / 超级词条 | §20 |
 | 新增宝石词条 | §17.4 |
 | 新增关卡 | §21 |
+| 新增副本 | §10.5 |
 | 新增资源或通用功能 | §22 |
 | 修改画面 / 输入 | §23 |
 | 改伤害、状态规则 | §4、§5 |
@@ -492,6 +493,14 @@ git diff --check
 - 阵容不写死：`Game.getLevelRoster(levelId)` 从 `waves` 的 `mix` / `elite` / `elitePool` / `boss` 现场推导。
 - 关卡列表为固定行高滚动列表，绘制与点击共用 `Game.getLevelRowRect` / `Game.getLevelInfoRect`。
 
+### 10.5 副本
+
+- 副本写在 `config.dungeons`，不要写入 `config.levels`。必填 `id`、`name`、`subtitle`、`brief`、`unlocked`、`hpScale`、`xpScale`、`waves`、`winMode`（`survive` / `clear`）；限时副本再写 `holdDuration`。
+- 当前两份：51 限时守夜（倒计时结束且城墙未破即胜，波次循环并略增 `session.hpScale`）、52 精英突围（清场即胜，`mix` 直接用精英）。
+- `Game.getMission(id)` 先查关卡再查副本；`Game.getSelectMissions()` 按 `levelSelect` / `dungeonSelect` 返回对应列表。首页「开始战斗」与通关计数只看 `config.levels`。
+- 副本胜利走 `Game.completeDungeonWin`：未满级则 `grantMaxLevel` 且不再弹剩余三选一，再 `winLevel`。奖励仍经 `settleRewards` / `POST /api/me/rewards`。进度用副本 id 上报，不标记主线关卡。
+- 列表几何复用 `config.levelSelect`；HUD 在 `survive` 时显示剩余秒数。
+
 ## 11. 渲染层
 
 - 所有 Canvas 绘制放在 `render.js`，只读状态与账户缓存。
@@ -499,7 +508,7 @@ git diff --check
 - 敌人分层用 `Game.drawEnemies(singleEnemy, layer)` 的 `"ground"` / `"air"`。
 - 完整自定义身体绘制完成后尽早 `return`，不要继续叠加通用僵尸部件。
 - 尺寸、锚点与挂点集中在 `config.sprites` / `config.skillRing`；逻辑宽度固定为 `config.width`。
-- `Game.shell === "react"` 且 `Game.reactOwnsScreen(screen)` 为真时，局外页不再由 Canvas 绘制。HUD、暂停、升级三选一、结算和测试场仍由 `render.js` 绘制。离线入口保持 `Game.shell === "legacy"`。
+- `Game.shell === "react"` 且 `Game.reactOwnsScreen(screen)` 为真时，局外页不再由 Canvas 绘制。HUD、暂停、升级三选一、结算和测试场仍由 `render.js` 绘制。离线入口保持 `Game.shell === "legacy"`。`dungeonSelect` 与 `levelSelect` 一样由 React 接管。
 
 ## 12. 输入层
 
@@ -523,7 +532,7 @@ git diff --check
 
 - 战斗 HUD：关卡名、暂停、等级、经验条、波次、弹药与技能槽。
 - 暂停界面：继续战斗或退出；退出进入撤离结算。
-- 关卡选择：滚动列表 + `?` 简介面板；所有关卡开放。
+- 关卡选择：滚动列表 + `?` 简介面板；所有关卡开放。副本选择复用同一套列表几何，数据来自 `config.dungeons`。
 - 僵尸图鉴：按小怪 / 精英 / 首领分类，详情页展示属性、背景与应对建议。
 - 技能图鉴：按技能分组，详情页展示说明、专属词条、账户等级与节点。
 - 角色界面：装备、城墙、技能强化入口与背包三页签（宝石 / 装备 / 资源）。
@@ -667,7 +676,7 @@ git diff --check
 
 - 可完整进入、游玩、胜利或失败并重开一局。
 - 升级时战斗严格暂停；LV.2～LV.20 每次升级都显示三张不重复词条。
-- 满级本身不结算；最后一波投放完成、首领（若有）与全部子体清空后才胜利。
+- 满级本身不结算；主线最后一波投放完成、首领（若有）与全部子体清空后才胜利。限时副本看倒计时，清场副本看场空，二者通关时静默补满级后领奖。
 - 满级后城墙失守仍判失败。
 - 奖励只发最高档；未登录 / 离线 / 测试场不写库。
 - 新增核心技能不需要改写步枪与词条基础系统。

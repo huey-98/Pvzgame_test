@@ -636,6 +636,21 @@
     if (wave.hpScale) copy.hpScale = wave.hpScale;
     return copy;
   });
+  var dungeonNightWaves = [
+    { total: 16, interval: .5, mix: ["normal", "runner"] },
+    { total: 18, interval: .45, mix: ["normal", "runner", "splitter"] },
+    { total: 20, interval: .4, mix: ["runner", "splitter", "armored"] },
+    { total: 22, interval: .38, mix: ["runner", "armored", "flame"], elite: "runnerElite" },
+    { total: 24, interval: .36, mix: ["splitter", "flame", "bird"] },
+    { total: 26, interval: .34, mix: ["armored", "flame", "bird"] }
+  ];
+  var dungeonEliteWaves = [
+    { total: 8, interval: .7, mix: ["normalElite", "runnerElite"] },
+    { total: 10, interval: .62, mix: ["splitterElite", "armoredElite"] },
+    { total: 10, interval: .58, mix: ["flameElite", "thunderElite"] },
+    { total: 12, interval: .52, mix: ["frostBeastElite", "lizardElite"], elite: "waspElite" },
+    { total: 14, interval: .48, mix: ["puppetElite", "wheelchairElite"], boss: true }
+  ];
   Game.config = {
     width: 360, height: 640, maxLevel: 20, maxSkillSlots: 4, superTraitChance: .2, wallMaxHp: 1000, armorBlockWindow: .12, xpBase: 15, xpMultiplier: 1.13, xpBonus: 6, rifleSideOffset: -6, muzzleDistance: 34, magazineCapacity: 35, reloadDuration: 2, spreadAngle: .12, flyingHover: 16, bossModelScale: 1.5,
     sprites: {
@@ -650,9 +665,10 @@
       bannerY: 14, bannerHeight: 22, bannerLeft: 80,
       accountCircle: { x: 44, y: 42, r: 22 },
       buttons: {
-        start: { x: 98, y: 250, w: 164, h: 46 },
-        levelSelect: { x: 98, y: 306, w: 164, h: 42 },
-        testArena: { x: 98, y: 362, w: 164, h: 42 },
+        start: { x: 98, y: 244, w: 164, h: 42 },
+        levelSelect: { x: 98, y: 290, w: 164, h: 38 },
+        dungeonSelect: { x: 98, y: 332, w: 164, h: 38 },
+        testArena: { x: 98, y: 374, w: 164, h: 38 },
         character: { x: 34, y: 480, w: 92, h: 44 },
         skillCodex: { x: 132, y: 480, w: 92, h: 44 },
         zombieCodex: { x: 230, y: 480, w: 92, h: 44 }
@@ -1318,6 +1334,10 @@
       { id: 48, name: "霜傀裂谷", subtitle: "蜥蜴、傀儡与雪人混编", brief: "蜥蜴抗电弱冰、傀儡半血召唤、雪人抗冰；第 4 波蜥蜴精英，第 7 波深海巨兽现身。", unlocked: true, hpScale: 72, xpScale: .063, waves: levelFortyEightWaves },
       { id: 49, name: "寒锯蜂巢", subtitle: "毒蜂、电锯与寒霜兽混编", brief: "毒蜂悬空针刺、电锯低血狂暴、寒霜兽挡弹道；第 4 波寒霜兽精英，第 7 波看守者现身。", unlocked: true, hpScale: 55.8, xpScale: .053, waves: levelFortyNineWaves },
       { id: 50, name: "裂电终夜", subtitle: "分裂、雷电与轮椅混编", brief: "分裂一分为二、雷电抗电、轮椅半血回血；第 4 波分裂精英，第 7 波暴食者现身。", unlocked: true, hpScale: 109.8, xpScale: .071, waves: levelFiftyWaves }
+    ],
+    dungeons: [
+      { id: 51, name: "限时守夜", subtitle: "倒计时内守住城墙", brief: "90 秒内守住防线即可通关，不必清场；波次循环且生命随圈略增，没有首领。", unlocked: true, hpScale: 1.45, xpScale: .42, winMode: "survive", holdDuration: 90, waves: dungeonNightWaves },
+      { id: 52, name: "精英突围", subtitle: "短线精英波与首领", brief: "五波精英混编压线，末波尸潮领主登场；清场即胜，不占用主线关卡进度。", unlocked: true, hpScale: 1.8, xpScale: .55, winMode: "clear", waves: dungeonEliteWaves }
     ],
     waves: levelOneWaves
   };
