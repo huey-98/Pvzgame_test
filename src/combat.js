@@ -2024,6 +2024,15 @@
       S.session.messageTimer = 2.4;
     }
     S.upgradeCards = [];
+    if (S.session && S.session.winMode === "crisis" && !S.session.combatStarted) {
+      S.session.prepPicks = Math.max(0, (S.session.prepPicks || 0) - 1);
+      if (S.session.prepPicks > 0) {
+        Game.beginCrisisPrep();
+        return;
+      }
+      Game.startCrisisCombat();
+      return;
+    }
     S.screen = "playing";
     if (Game.openNextUpgrade()) return;
     if (S.session && S.session.pendingWin) {
@@ -2050,6 +2059,10 @@
   };
   Game.killEnemy = function (index) {
     var enemy = S.enemies[index], info = C.enemies[enemy.type], fuel = S.player && S.player.skills.fuelBomb;
+    if (enemy.immortal) {
+      enemy.hp = Math.max(1, enemy.hp);
+      return;
+    }
     if ((enemy.napalmMark || 0) > 0 && fuel && fuel.napalmEnabled) {
       S.fuelPools.push({ x: enemy.x, y: enemy.y, radius: 30, life: 1, duration: 1, damage: fuel.damage * .6, hitInterval: .25, tickTimer: 0, burnDps: 0, burnDuration: 0, slowFactor: 1, slowDuration: 0, stunDuration: 0, groundOnly: true, element: "fire", damageSource: "fuelBomb", progressSkillId: "fuelBomb", explodeOnEnd: false, explosionRadius: 0, explosionDamage: 0, napalm: true });
       S.explosions.push({ type: "fuelBlast", x: enemy.x, y: enemy.y, radius: 30, life: .3, duration: .3 });
@@ -2082,6 +2095,16 @@
     if (p.lowWallDamage && S.wall && S.wall.maxHp > 0 && S.wall.hp > 0 && S.wall.hp / S.wall.maxHp <= C.gems.lowWallHpThreshold) scale *= 1 + p.lowWallDamage;
     return scale;
   };
+  Game.hurtEnemy = function (enemy, amount) {
+    if (!enemy || amount <= 0) return false;
+    if (enemy.immortal) {
+      if (S.session) S.session.score = (S.session.score || 0) + amount;
+      enemy.hp = Math.max(1, enemy.hp - amount);
+      return false;
+    }
+    enemy.hp -= amount;
+    return enemy.hp <= 0;
+  };
   Game.damageWall = function (amount, x, y) {
     var wall = S.wall;
     if (!wall) return { blocked: false, dead: false };
@@ -2107,7 +2130,7 @@
     var p = S.player || {}, attack = p.attackMultiplier === undefined ? 1 : p.attackMultiplier;
     var elementAttack = p.elementMultipliers && p.elementMultipliers[element] !== undefined ? p.elementMultipliers[element] : 1;
     var progressSkillId = bullet && (bullet.progressSkillId || bullet.damageSource), progressScale = Game.getProgressSkillDamageScale(progressSkillId);
-    var actualDamage = amount * attack * elementAttack * progressScale * Game.getGemDamageScale(enemy, bullet) * Game.getElementDamageScale(enemy, element) * Game.getDamageSourceScale(enemy, bullet) * (enemy.damageTakenTimer > 0 ? enemy.damageTakenMultiplier || 1 : 1); enemy.hp -= actualDamage; enemy.hitFlash = .08; Game.tryStartRage(enemy); if (!bullet.noWeaponEffects && S.player.burn) Game.applyBurn(enemy, 10 + S.player.burn * 3, 1.5 + S.player.burn * .4); if (!bullet.noWeaponEffects && S.player.freeze && element === "ice") { Game.applySlow(enemy, 1.2 + S.player.freeze * .25, .58); Game.applyFreeze(enemy, C.rifleFreezeDuration); } if (!bullet.silentText) Game.addText(enemy.x + U.rand(-5, 5), enemy.y - C.enemies[enemy.type].radius, bullet.critical ? Math.ceil(actualDamage) + " 暴击" : String(Math.ceil(actualDamage)), bullet.critical ? C.colors.yellow : C.colors.text);
+    var actualDamage = amount * attack * elementAttack * progressScale * Game.getGemDamageScale(enemy, bullet) * Game.getElementDamageScale(enemy, element) * Game.getDamageSourceScale(enemy, bullet) * (enemy.damageTakenTimer > 0 ? enemy.damageTakenMultiplier || 1 : 1); Game.hurtEnemy(enemy, actualDamage); enemy.hitFlash = .08; Game.tryStartRage(enemy); if (!bullet.noWeaponEffects && S.player.burn) Game.applyBurn(enemy, 10 + S.player.burn * 3, 1.5 + S.player.burn * .4); if (!bullet.noWeaponEffects && S.player.freeze && element === "ice") { Game.applySlow(enemy, 1.2 + S.player.freeze * .25, .58); Game.applyFreeze(enemy, C.rifleFreezeDuration); } if (!bullet.silentText) Game.addText(enemy.x + U.rand(-5, 5), enemy.y - C.enemies[enemy.type].radius, bullet.critical ? Math.ceil(actualDamage) + " 暴击" : String(Math.ceil(actualDamage)), bullet.critical ? C.colors.yellow : C.colors.text);
     return true;
   };
   Game.throwEnemyShot = function (enemy) {
