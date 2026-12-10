@@ -544,7 +544,7 @@ git diff --check
 - 全部接口挂在 `/api` 下，JSON 收发，鉴权走 HttpOnly + SameSite=Strict Cookie。
 - 主要接口：`/api/health`、`/api/auth/*`、`/api/me`、`/api/me/progress`、`/api/me/rewards`、`/api/me/equipment/*`、`/api/me/wall/upgrade`、`/api/me/gems/*`、`/api/me/skills/upgrade`、`/api/me/rifle/upgrade`。
 - 统一错误体 `{"error": {"code", "message"}}`；写接口只接受 `POST` / `DELETE` 并校验同源。
-- 服务只绑定 `127.0.0.1`；静态服务只暴露 `index.html`、`src/`、`styles/`、`assets/`、`pictures/`，绝不暴露 `server/` 或 `data/`。
+- 服务只绑定 `127.0.0.1`。有 `frontend/dist` 时首页走构建产物并挂载 `/app-assets/`，不再挂 `src/` 与 `styles/`；无构建产物时回退根目录 `index.html` 并挂 `src/`、`styles/`、`assets/`、`pictures/`。绝不暴露 `server/` 或 `data/`。
 - 前端可提示格式问题，但用户名、密码、装备、城墙、宝石与奖励的最终校验必须在服务端。
 - 写操作发出时记下会话代号。`forgetAccount`、登出和 `applyMe` 都会更换代号；代号不一致的响应不得再写账户缓存。
 - `/api/me/resources`、`/api/me/gems/grant`、`/api/me/rewards` 是调试 / 本地单机接口，缺少幂等或额度保护，不可信。
@@ -659,8 +659,8 @@ git diff --check
 ## 24. 性能优化
 
 - `config.performance` 控制 DPR 上限、粒子 / 文字上限、裁剪边距、拥挤阈值、碰撞格子边长、精灵缓存开关与拥挤时的粒子缩放。
-- 战斗绘制：静态背景离屏缓存；敌人身体按类型烘焙一次后 `drawImage`（图鉴 / 单只预览仍走矢量）。拥挤档关闭单位阴影与脉冲、粒子改方点，不关掉血条、硬控、燃烧 / 冻伤角标与格挡文字。
-- 战斗更新：每帧建敌人格子索引，步枪弹与技能弹只测邻近格；命中表用 `uid`。结算仍走 `damageEnemy` 与公开状态入口。
+- 战斗绘制：静态背景离屏缓存；敌人身体按类型烘焙一次后 `drawImage`（护甲破碎另开一把，图鉴 / 单只预览仍走矢量）。烘焙 dummy 不带冻结、狂暴或步态；冻结冰壳、减速环、精英环、回血环与重伤弧每帧叠加。电锯狂暴光环只在矢量路径上绘制，走缓存时不出现。拥挤档关闭单位阴影与脉冲、粒子改方点，不关掉血条、硬控、燃烧 / 冻伤角标与格挡文字。
+- 战斗更新：每帧建敌人格子索引，步枪弹与技能弹只测邻近格；命中表用 `uid`。格子内按入桶顺序遍历，不按弹道距离排序，因此 `blocksProjectiles` 不能保证挡住同一帧里先遍历到的身后目标。结算仍走 `damageEnemy` 与公开状态入口。
 - 优化前后用一次性 node 脚本 mock Canvas 2D，在数十只敌人下对比绘制指令次数，不要为了性能绕过 §4 / §5。
 
 ## 25. 验收标准
